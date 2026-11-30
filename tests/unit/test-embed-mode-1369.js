@@ -96,6 +96,34 @@ test('map + empty search → false', () => {
   assert.strictEqual(ctx.shouldEmbedRoute('map', ''), false);
 });
 
+console.log('\nmeshcore.com.br — parseBoundsHash (?bounds= fits an area on any screen)');
+test('exists', () => {
+  assert.strictEqual(typeof ctx.parseBoundsHash, 'function');
+});
+test('full hash with embed + bounds', () => {
+  const b = ctx.parseBoundsHash('#/live?embed=1&bounds=-23.9,-48.6,-22.5,-46.0');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(b)), [[-23.9, -48.6], [-22.5, -46.0]]);
+});
+test('corners in any order are normalized', () => {
+  const b = ctx.parseBoundsHash('bounds=-22.5,-46.0,-23.9,-48.6');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(b)), [[-23.9, -48.6], [-22.5, -46.0]]);
+});
+test('missing bounds → null', () => {
+  assert.strictEqual(ctx.parseBoundsHash('#/live?embed=1&lat=-23.2&lon=-47.3&zoom=10'), null);
+});
+test('wrong count → null', () => {
+  assert.strictEqual(ctx.parseBoundsHash('bounds=-23.9,-48.6,-22.5'), null);
+});
+test('non-numeric → null', () => {
+  assert.strictEqual(ctx.parseBoundsHash('bounds=a,-48.6,-22.5,-46'), null);
+});
+test('out of range → null', () => {
+  assert.strictEqual(ctx.parseBoundsHash('bounds=-95,-48.6,-22.5,-46'), null);
+});
+test('zero-size area → null', () => {
+  assert.strictEqual(ctx.parseBoundsHash('bounds=-23,-48,-23,-46'), null);
+});
+
 console.log('\n' + '═'.repeat(40));
 console.log('  embed-mode helper: ' + passed + ' passed, ' + failed + ' failed');
 console.log('═'.repeat(40) + '\n');

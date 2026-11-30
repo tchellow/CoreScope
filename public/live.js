@@ -1419,13 +1419,20 @@
       mapZoom = initVp.zoom;
     }
 
+    // meshcore.com.br: ?bounds= fits an AREA (any screen size) and wins over
+    // lat/lon/zoom. Fractional zoom so the fit is exact, not snapped down.
+    const initBounds = (typeof parseBoundsHash === 'function')
+      ? parseBoundsHash(location.hash) : null;
+
     map = L.map('liveMap', {
       zoomControl: false,
       attributionControl: false,
       zoomAnimation: true,
       markerZoomAnimation: true,
-      preferCanvas: true
+      preferCanvas: true,
+      zoomSnap: initBounds ? 0 : 1
     }).setView(mapCenter, mapZoom);
+    if (initBounds) map.fitBounds(initBounds, { animate: false });
 
     // 1. Create a custom pane for high-performance canvas animations
     map.createPane('animationsPane');
@@ -2330,7 +2337,16 @@
     // localStorage. Validated via shared parseViewportHash helper.
     const urlVp = (typeof parseViewportHash === 'function')
       ? parseViewportHash(location.hash) : null;
-    if (urlVp) {
+    if (initBounds) {
+      // Refit whenever the map size changes (window resized or dragged to a
+      // monitor with another resolution), until the viewer moves the map.
+      map.fitBounds(initBounds, { animate: false });
+      let boundsTouched = false;
+      const mapEl = map.getContainer();
+      ['mousedown', 'wheel', 'touchstart', 'keydown'].forEach(ev =>
+        mapEl.addEventListener(ev, () => { boundsTouched = true; }, { passive: true }));
+      map.on('resize', () => { if (!boundsTouched) map.fitBounds(initBounds, { animate: false }); });
+    } else if (urlVp) {
       map.setView([urlVp.lat, urlVp.lon], urlVp.zoom);
     } else {
       const savedView = localStorage.getItem('live-map-view');

@@ -406,6 +406,37 @@ function parseViewportHash(hashOrSearch, opts) {
 }
 if (typeof window !== 'undefined') { window.parseViewportHash = parseViewportHash; }
 
+// parseBoundsHash — meshcore.com.br: ?bounds=latS,lonW,latN,lonE in the hash
+// query. Lets an embed say WHICH AREA must be visible instead of a fixed zoom,
+// so the map fits the same region on any screen size (zoom is pixels-per-degree:
+// a smaller window at the same zoom shows less). Corners may come in any order.
+// Returns [[south, west], [north, east]] or null when missing/invalid.
+function parseBoundsHash(hashOrSearch) {
+  if (hashOrSearch == null) return null;
+  var s = String(hashOrSearch);
+  var qIdx = s.indexOf('?');
+  if (qIdx >= 0) s = s.slice(qIdx + 1);
+  if (s.charAt(0) === '?') s = s.slice(1);
+  var params;
+  try { params = new URLSearchParams(s); } catch (_) { return null; }
+  var raw = params.get('bounds');
+  if (!raw) return null;
+  var parts = raw.split(',');
+  if (parts.length !== 4) return null;
+  var n = parts.map(function (p) { return parseFloat(p); });
+  for (var i = 0; i < 4; i++) { if (!isFinite(n[i])) return null; }
+  var lats = [n[0], n[2]], lons = [n[1], n[3]];
+  for (var j = 0; j < 2; j++) {
+    if (lats[j] < -90 || lats[j] > 90) return null;
+    if (lons[j] < -180 || lons[j] > 180) return null;
+  }
+  var south = Math.min(lats[0], lats[1]), north = Math.max(lats[0], lats[1]);
+  var west = Math.min(lons[0], lons[1]), east = Math.max(lons[0], lons[1]);
+  if (south === north || west === east) return null;
+  return [[south, west], [north, east]];
+}
+if (typeof window !== 'undefined') { window.parseBoundsHash = parseBoundsHash; }
+
 // shouldEmbedRoute — issue #1369. Returns true when the SPA should render in
 // "embed" mode (chrome suppressed: no top-nav, no bottom-nav, no side drawer,
 // content full-bleed). Triggered by ?embed=1 in the hash query string.
