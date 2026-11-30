@@ -1504,3 +1504,20 @@ input.live-node-filter-input:focus {
 .leaflet-zoom-anim .leaflet-liveAnimPane-pane {
   display: none !important;
 }
+
+/* meshcore.com.br — embed mode on /#/live (?embed=1): map + animations only.
+   Hides header/stats, toggles row, Leaflet right-side controls (layers,
+   fullscreen, settings), feed/legend buttons+panels and the VCR bar. */
+body.embed .live-header,
+body.embed .live-controls,
+body.embed .live-page .leaflet-top.leaflet-right,
+body.embed .live-feed,
+body.embed .feed-show-btn,
+body.embed .live-legend,
+body.embed .legend-toggle-btn,
+body.embed .vcr-bar { display: none !important; }
+body.embed .live-page,
+body:has(.live-page).embed .live-page {
+  height: 100vh !important;
+  height: 100dvh !important;
+}

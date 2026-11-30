@@ -77,6 +77,9 @@ test('channels + embed=1 → true', () => {
 test('map + embed=1 mixed with other params → true', () => {
   assert.strictEqual(ctx.shouldEmbedRoute('map', 'region=SFO&embed=1&zoom=8'), true);
 });
+test('live + embed=1 → true', () => {
+  assert.strictEqual(ctx.shouldEmbedRoute('live', 'embed=1'), true);
+});
 test('packets + embed=1 → false (route not in allowlist)', () => {
   assert.strictEqual(ctx.shouldEmbedRoute('packets', 'embed=1'), false);
 });
