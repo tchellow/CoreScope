@@ -415,7 +415,8 @@ if (typeof window !== 'undefined') { window.parseViewportHash = parseViewportHas
 // we are not committing to in embed mode (Tufte: ship narrow, expand later
 // only when there is a real ask).
 function shouldEmbedRoute(basePage, hashSearch) {
-  if (basePage !== 'map' && basePage !== 'channels') return false;
+  // meshcore.com.br: /#/live also embeddable (home page iframe).
+  if (basePage !== 'map' && basePage !== 'channels' && basePage !== 'live') return false;
   if (!hashSearch) return false;
   var params = new URLSearchParams(hashSearch);
   return params.get('embed') === '1';
