@@ -77,6 +77,10 @@ type StoreTx struct {
 	// accountedBytes is what trackedBytes was last charged for this tx
 	// (observations excluded). See rechargeTx.
 	accountedBytes int64
+	// shiftedCopy marks a frame whose path-length byte was corrupted: a
+	// shifted copy of a recent frame (#2569, markShiftedCopy). Set once,
+	// before the tx is published.
+	shiftedCopy bool
 }
 
 // isOwnTransmission reports whether the observation is the observer's own
@@ -280,6 +284,8 @@ func (tx *StoreTx) setDecodedJSON(decoded string) bool {
 // All other locks are acquired independently (no nesting).
 // When adding new lock acquisitions, respect this ordering.
 type PacketStore struct {
+	// shiftedCopies remembers recent frames for markShiftedCopy (#2569).
+	shiftedCopies *packetpath.ShiftedCopies
 	// Lock order: advertEvidenceMu -> mu -> cacheMu. The feed and mask
 	// loading share this gate, preventing a late event/chunk-merge race.
 	advertEvidenceMu       sync.Mutex
@@ -713,6 +719,7 @@ func cacheTTLSec(m map[string]interface{}, key string) (time.Duration, bool) {
 func NewPacketStore(db *DB, cfg *PacketStoreConfig, cacheTTLs ...map[string]interface{}) *PacketStore {
 	ps := &PacketStore{
 		db:            db,
+		shiftedCopies: packetpath.NewShiftedCopies(packetpath.ShiftedCapacity),
 		packets:       make([]*StoreTx, 0, 65536),
 		byHash:        make(map[string]*StoreTx, 65536),
 		byTxID:        make(map[int]*StoreTx, 65536),
@@ -969,6 +976,7 @@ func (s *PacketStore) Load() error {
 				DecodedJSON: nullStrVal(decodedJSON),
 				ScopeName:   nullStrPtr(scopeName),
 			}
+			s.markShiftedCopy(tx)
 			s.byHash[hashStr] = tx
 			s.packets = append(s.packets, tx)
 			s.byTxID[txID] = tx
@@ -1258,6 +1266,7 @@ func (s *PacketStore) loadChunk(from, to time.Time) error {
 				DecodedJSON: nullStrVal(decodedJSON),
 				ScopeName:   nullStrPtr(scopeName),
 			}
+			s.markShiftedCopy(tx)
 			localByHash[hashStr] = tx
 			localPackets = append(localPackets, tx)
 			localByTxID[txID] = tx
@@ -3091,6 +3100,7 @@ func (s *PacketStore) ingestNewFromDB(sinceID, limit int, clientCount func() int
 				DecodedJSON: r.decodedJSON,
 				ScopeName:   r.scopeName,
 			}
+			s.markShiftedCopy(tx)
 			s.byHash[r.hash] = tx
 			s.packets = append(s.packets, tx) // oldest-first; new items go to tail
 			atomic.AddInt64(&s.insertCount, 1)

@@ -626,6 +626,7 @@ func (s *PacketStore) scanAndMergeChunk(rows *sql.Rows, relays *relayLoader) (in
 				DecodedJSON: nullStrVal(decodedJSON),
 				ScopeName:   nullStrPtr(scopeName),
 			}
+			s.markShiftedCopy(tx)
 			s.byHash[hashStr] = tx
 			s.packets = append(s.packets, tx)
 			s.byTxID[txID] = tx
