@@ -23,10 +23,14 @@ window.ObserversNaiveChip = {
       magnitude = absSec + 's';
     }
     var count = Number(o.clock_skew_count_24h || 0);
+    // The ingestor counts the events of one UTC day: the day of the last one.
+    var day = o.clock_last_naive_at ? String(o.clock_last_naive_at).slice(0, 10) : '';
     var tip = (sec < 0
         ? tr('Observer\u2019s local clock is {amount} behind UTC — per-packet timing for this observer is being clamped to ingest time', { amount: magnitude })
         : tr('Observer\u2019s local clock is {amount} ahead of UTC — per-packet timing for this observer is being clamped to ingest time', { amount: magnitude }))
-      + (count > 0 ? ' (' + trn(count, '{count} events in last 24h', '{count} events in last 24h') + ')' : '')
+      + (count > 0 ? ' (' + (day
+          ? trn(count, '{count} event on {day} UTC', '{count} events on {day} UTC', { day: day })
+          : trn(count, '{count} event', '{count} events')) + ')' : '')
       + '. ' + tr('Fix: set the host clock to UTC, or emit Z-suffixed/offset-aware timestamps.');
     return '<span class="obs-clock-naive-chip" title="' + tip.replace(/"/g, '&quot;')
       + '" aria-label="' + tip.replace(/"/g, '&quot;')
@@ -401,8 +405,8 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
       <div class="obs-table-scroll table-fluid-wrap"><table class="data-table obs-table" id="obsTable">
         <caption class="sr-only">${tr('Observer status and statistics')}</caption>
         <thead><tr>
-          <th scope="col" data-priority="1" data-sort-key="status" data-type="numeric">${tr('Status')}</th><th scope="col" data-priority="1" data-sort-key="name">${tr('Name')}</th><th scope="col" data-priority="3" data-sort-key="region">${tr('Region')}</th><th scope="col" data-priority="2" data-sort-key="last_seen" data-type="numeric">${tr('Last Status')}</th><th scope="col" data-priority="2" data-sort-key="last_packet_at" data-type="numeric">${tr('Last Packet')}</th><th scope="col" data-priority="3" data-sort-key="neighbors" data-type="numeric" title="Latest /neighbors report: when it arrived and how many neighbors it named">Neighbors</th>
-          <th scope="col" data-priority="3" data-sort-key="packet_health" data-type="numeric">${tr('Packet Health')}</th><th scope="col" data-priority="4" data-sort-key="packet_count" data-type="numeric">${tr('Total Packets')}</th><th scope="col" data-priority="3" data-sort-key="packets_hour" data-type="numeric">${tr('Packets/Hour')}</th><th scope="col" data-priority="3" data-sort-key="airtime_1h" data-type="numeric" title="${tr('TX airtime share over the last hour (duty cycle)')}">TX 1h</th><th scope="col" data-priority="4" data-sort-key="clock_offset" data-type="numeric">${tr('Clock Offset')}</th><th scope="col" data-priority="4" data-sort-key="uptime" data-type="numeric">${tr('Uptime')}</th><th scope="col" data-priority="4" data-sort-key="firmware">${tr('Firmware')}</th><th scope="col" data-priority="4" data-sort-key="client_version">${tr('Client')}</th>
+          <th scope="col" data-priority="1" data-sort-key="status" data-type="numeric">${tr('Status')}</th><th scope="col" data-priority="1" data-sort-key="name">${tr('Name')}</th><th scope="col" data-priority="3" data-sort-key="region">${tr('Region')}</th><th scope="col" data-priority="2" data-sort-key="last_seen" data-type="numeric" title="Last message of any kind from this observer: a status message or a packet">Last Message</th><th scope="col" data-priority="2" data-sort-key="last_packet_at" data-type="numeric">${tr('Last Packet')}</th><th scope="col" data-priority="3" data-sort-key="neighbors" data-type="numeric" title="Latest /neighbors report: when it arrived and how many neighbors it named">Neighbors</th>
+          <th scope="col" data-priority="3" data-sort-key="packet_health" data-type="numeric">${tr('Packet Health')}</th><th scope="col" data-priority="4" data-sort-key="packet_count" data-type="numeric">${tr('Total Packets')}</th><th scope="col" data-priority="3" data-sort-key="packets_hour" data-type="numeric" title="Reports in the last hour: a packet heard over two paths counts twice, and the observer's own transmissions count too">Reports/Hour</th><th scope="col" data-priority="3" data-sort-key="airtime_1h" data-type="numeric" title="${tr('TX airtime share over the last hour (duty cycle)')}">TX 1h</th><th scope="col" data-priority="4" data-sort-key="clock_offset" data-type="numeric">${tr('Clock Offset')}</th><th scope="col" data-priority="4" data-sort-key="uptime" data-type="numeric" title="Time since this observer was first seen here, not the device's uptime (that is on its detail page)">Known for</th><th scope="col" data-priority="4" data-sort-key="firmware">${tr('Firmware')}</th><th scope="col" data-priority="4" data-sort-key="client_version">${tr('Client')}</th>
           <th scope="col" data-priority="1" class="col-compare-select" style="width:32px"><span class="sr-only">${tr('Select for compare')}</span></th>
         </tr></thead>
         <tbody>${filtered.map(o => {
@@ -541,20 +545,36 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
     var sk = obsSkewMap[o.id];
     var skewLine = (sk && sk.samples) ? renderSkewBadge(observerSkewSeverity(sk.offsetSec), sk.offsetSec) + ' (' + trn(sk.samples, '{count} samples', '{count} samples') + ')' : '—';
     var pkts = sparkBar(o.packetsLastHour || 0, Math.max(1, o.packetsLastHour || 1));
-    var content = window.SlideOver.open({ title: (o.name || o.id) });
+    var restorePage;
+    var content = window.SlideOver.open({
+      title: o.name || o.id,
+      restoreFocus: function () {
+        // Pin the controller's deferred retries to the observer visit visible at dismissal.
+        if (restorePage === undefined) {
+          restorePage = document.querySelector('#app > .observers-page, #app > .observer-detail-page');
+        }
+        if (!restorePage || !restorePage.isConnected) return document.activeElement;
+        var table = document.getElementById('obsTable');
+        var row = table && table.querySelector('tr[data-observer-id="' + CSS.escape(id) + '"]');
+        if (row) return row;
+        var heading = restorePage.querySelector('.page-header h2');
+        if (heading) heading.tabIndex = -1;
+        return heading;
+      }
+    });
     var naiveChipHTML = window.ObserversNaiveChip.render(o);
     content.innerHTML =
       (naiveChipHTML ? '<div style="margin-bottom:10px">' + naiveChipHTML + ' <span class="text-muted">' + tr('Clock is naive — per-packet timing clamped to ingest time. Clears itself 24h after the last skew event.') + '</span></div>' : '') +
       '<dl class="slide-over-dl" style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px">' +
         '<dt>' + tr('Status') + '</dt><dd><span class="health-dot ' + h.cls + '"><svg class="ph-icon" aria-hidden="true" focusable="false"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"></use></svg></span> ' + h.label + '</dd>' +
         '<dt>' + tr('Region') + '</dt><dd>' + (o.iata ? '<span class="badge-region">' + escapeHtml(o.iata) + '</span>' : '—') + '</dd>' +
-        '<dt>' + tr('Last status') + '</dt><dd>' + timeAgo(o.last_seen) + '</dd>' +
+        '<dt>Last message</dt><dd>' + timeAgo(o.last_seen) + '</dd>' +
         '<dt>' + tr('Last packet') + '</dt><dd>' + (o.last_packet_at ? timeAgo(o.last_packet_at) : '—') + '</dd>' +
         '<dt>' + tr('Neighbors') + '</dt><dd>' + neighborsCell(o) + '</dd>' +
         '<dt>' + tr('Total packets') + '</dt><dd>' + (o.packet_count || 0).toLocaleString() + '</dd>' +
-        '<dt>' + tr('Packets/hr') + '</dt><dd>' + pkts + '</dd>' +
+        '<dt>Reports/hr</dt><dd>' + pkts + '</dd>' +
         '<dt>' + tr('Clock offset') + '</dt><dd>' + skewLine + '</dd>' +
-        '<dt>' + tr('Uptime') + '</dt><dd>' + uptimeStr(o.first_seen) + '</dd>' +
+        '<dt>Known for</dt><dd>' + uptimeStr(o.first_seen) + '</dd>' +
       '</dl>' +
       '<p style="margin-top:14px"><a class="btn-primary" href="' + hashHref + '">' + tr('Open full detail') + ' →</a></p>';
   }

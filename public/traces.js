@@ -141,8 +141,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
           <div class="trace-stat-label">${tr('Observations')}</div>
         </div>
         <div class="trace-stat">
-          <div class="trace-stat-value">${spreadMs > 0 ? (spreadMs / 1000).toFixed(1) + 's' : '—'}</div>
-          <div class="trace-stat-label">${tr('Time Spread')}</div>
+          <div class="trace-stat-value">${traceData.length >= 2 ? formatReceiveSpread(spreadMs) : '—'}</div>
+          <div class="trace-stat-label" title="First to last receive time, whole seconds, from each observer's clock or the ingest time">Receive Spread</div>
         </div>
         <div class="trace-stat">
           <div class="trace-stat-value"><span class="badge badge-${typeClass}">${typeName}</span></div>
@@ -327,7 +327,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       const offsetMs = t0 !== null ? time.getTime() - t0 : 0;
       const pct = spreadMs > 0 ? (offsetMs / barWidth) * 100 : 50;
       const snrClass = t.snr != null ? (t.snr >= 0 ? 'good' : t.snr >= -10 ? 'ok' : 'bad') : '';
-      const delta = spreadMs > 0 ? `+${(offsetMs / 1000).toFixed(3)}s` : '';
+      const delta = spreadMs > 0 ? `+${Math.round(offsetMs / 1000)} s` : '';
 
       return `<div class="tl-row">
         <div class="tl-observer">${obsLink(t)}</div>

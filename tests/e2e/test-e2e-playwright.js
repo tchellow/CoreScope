@@ -76,7 +76,7 @@ async function run() {
     await test(`#2131 packet count help${interaction ? ' ' + interaction : ''} in ${view}`, async () => {
       const height = interaction === 'scroll edges' ? 600 : (width < 640 ? 667 : 900);
       const fixtureContext = await browser.newContext({
-        viewport: { width, height }, hasTouch: width < 640,
+        viewport: { width, height }, hasTouch: width < 640, locale: 'en-US',
       });
       const fixturePage = await fixtureContext.newPage();
       await fixturePage.addInitScript(() => {
@@ -110,7 +110,7 @@ async function run() {
           .filter({ hasText: 'Total Packets' });
         await label.waitFor();
         const count = await label.evaluate(el => el.nextElementSibling.innerText.trim());
-        assert(count === (full ? '233 (seen 12278×)' : '233'), `Packet counts changed: ${count}`);
+        assert(count === (full ? '233 (seen 12,278×)' : '233'), `Packet counts changed: ${count}`);
 
         const help = label.getByRole('button', { name: 'Total Packets help', exact: true });
         assert(await help.count() === 1, `Total Packets help is missing in ${view}`);
@@ -245,7 +245,9 @@ async function run() {
       ];
       let adverts = routes.map((route, i) => ({ ...route, hash: String(i + 1).repeat(16),
         timestamp: new Date(Date.now() - i * 60000).toISOString(), payload_type: 4,
-        observer_name: `Fixture observer ${i + 1}`, snr: 7 + i, rssi: -80 - i, observation_count: 2 }));
+        observer_name: `Fixture observer ${i + 1}`, snr: 7 + i, rssi: -80 - i, observation_count: 2,
+        // Row 4 was heard through a relay: its signal is the relay's, not shown.
+        path_json: i === 3 ? '["A1B2"]' : '[]' }));
       await fixturePage.route('**/api/nodes**', async route => {
         const path = new URL(route.request().url()).pathname;
         let body;
@@ -288,7 +290,8 @@ async function run() {
               indices.forEach((j, rowIndex) => {
                 const advert = adverts[j];
                 const row = groups[i].rows[rowIndex];
-                assert(row.text.includes(advert.observer_name) && row.text.includes(`SNR ${advert.snr}dB`) && row.text.includes(`RSSI ${advert.rssi}dBm`), `RF/observer metadata changed for ${row.href}`);
+                const direct = advert.path_json === '[]';
+                assert(row.text.includes(advert.observer_name) && row.text.includes(`SNR ${advert.snr}dB`) === direct && row.text.includes(`RSSI ${advert.rssi}dBm`) === direct, `RF/observer metadata changed for ${row.href}`);
               });
             });
             const heading = fullView ? fixturePage.locator('#node-packets h4') : fixturePage.locator('#advertTimeline').locator('..').locator('h4');
@@ -1075,8 +1078,13 @@ async function run() {
         const zero = chartPage.locator('.dumbbell-row').filter({ hasText: 'Direct adverts (empty path)' });
         assert((await zero.textContent()).includes('air 0.0%'), 'zero-relay advert row must remain visible');
         assert((await zero.getAttribute('title')).includes('Count: 1 (20.00%)'), 'tooltip retains count');
-        const layout = await chartPage.locator('.dumbbell-chart').evaluate(chart => {
+        // A theme refresh can replace the chart. Find and measure it in the same browser task.
+        const measurement = await chartPage.waitForFunction(expectedRows => {
+          const chart = document.querySelector('#analyticsContent .dumbbell-chart');
+          if (!chart) return false;
+          const rows = [...chart.querySelectorAll('.dumbbell-row')];
           const box = chart.getBoundingClientRect();
+          if (rows.length !== expectedRows || !box.width || !box.height) return false;
           const axisLabels = [...chart.querySelectorAll('.dumbbell-axis span')];
           const expectedAxis = ['0%', '50%', '100%'];
           return {
@@ -1087,14 +1095,15 @@ async function run() {
             }),
             overflow: chart.scrollWidth > chart.clientWidth + 1,
             outside: box.left < -1 || box.right > window.innerWidth + 1,
-            rowsFit: [...chart.querySelectorAll('.dumbbell-row')].every(row => {
+            rowsFit: rows.every(row => {
               const label = row.querySelector('.dumbbell-label').getBoundingClientRect();
               const track = row.querySelector('.dumbbell-track').getBoundingClientRect();
               const values = row.querySelector('.dumbbell-values').getBoundingClientRect();
               return label.right <= track.left && track.width >= 20 && track.right <= values.left && values.right <= box.right + 1;
             }),
           };
-        });
+        }, labels.length, { timeout: 5000 });
+        const layout = await measurement.jsonValue();
         assert(!layout.overflow && !layout.outside && layout.rowsFit && layout.axisFits, `relay chart layout at ${width}px: ${JSON.stringify(layout)}`);
       }
     } finally { await chartPage.close(); }
@@ -1198,6 +1207,48 @@ async function run() {
     const hasContent = await page.$('#analyticsContent #hashMatrix, #analyticsContent #inconsistentHashSection');
     const text = await page.$eval('#analyticsContent', el => el.textContent.trim());
     assert(hasContent || text.length > 20, 'Hash Issues tab should render content');
+  });
+
+  await test('Route Patterns opens one detail per row click after repeated renders (#2465)', async () => {
+    const tab = page.locator('#analyticsTabs [data-tab="subpaths"]');
+    const rows = page.locator('#subpathList tr[data-hops]:visible');
+    for (let i = 0; i < 2; i++) {
+      await tab.click();
+      await rows.first().waitFor();
+    }
+    await page.click('#analyticsTabs [data-tab="hashsizes"]');
+    await page.locator('#subpathList').waitFor({ state: 'detached' });
+    await tab.click();
+    await rows.first().waitFor();
+
+    // Count calls before api() combines in-flight requests for the same route.
+    const probe = await page.evaluateHandle(() => {
+      const get = window.api;
+      let calls = 0;
+      window.api = (path, options) => {
+        if (path.startsWith('/analytics/subpath-detail?')) calls++;
+        return get(path, options);
+      };
+      return { count: () => calls, restore: () => { window.api = get; } };
+    });
+    try {
+      for (const index of [0, 1]) {
+        const row = rows.nth(index);
+        const hops = await row.getAttribute('data-hops');
+        await row.locator('.hop-prefix').click();
+        await page.waitForFunction(
+          expected => document.querySelector('#subpathDetail .subpath-meta .hop-prefix')?.textContent === expected,
+          hops.split(',').join(' → '));
+        const selected = page.locator('#subpathList tr.subpath-selected');
+        assert(await selected.count() === 1 && await row.evaluate(tr => tr.classList.contains('subpath-selected')),
+          'only the clicked route is selected');
+        const calls = await probe.evaluate(p => p.count());
+        assert(calls === index + 1, `expected one detail load per click, got ${calls} loads after click ${index + 1}`);
+      }
+    } finally {
+      await probe.evaluate(p => p.restore());
+      await probe.dispose();
+    }
   });
 
   await test('Analytics Route Patterns tab renders content', async () => {

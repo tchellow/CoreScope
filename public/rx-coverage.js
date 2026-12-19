@@ -20,6 +20,7 @@
   // gapRenderer: an SVG renderer of its own, added before the coverage
   // polygons so gap cells sit underneath them and it can hold the hatch <defs>.
   var gapRenderer = null;
+  var cellsTruncated = false; // the last answer held only the busiest cells
 
   function gapsAvailable() { return !!window.MC_CLIENT_RF_SAMPLES; }
   // mine: "My coverage": every layer only shows data collected by companions
@@ -117,12 +118,13 @@
       '<span><i style="background:var(--nq-cov-weak)"></i>' + tr('weak') + '</span>' +
       '<span><i style="background:var(--nq-cov-grey)"></i>' + tr('no signal') + '</span>' +
       (gapsAvailable() && showGaps && !mine ? '<span><i class="nq-cov-gap-swatch"></i>' + tr('driven, nothing received') + '</span>' : '') +
+      (cellsTruncated ? '<span>only the busiest cells shown, zoom in for all</span>' : '') +
       '</div>';
   }
 
   function gapsBtnHtml() {
     return '<button id="rxGapsBtn" data-gaps="1"' + (showGaps ? ' class="active"' : '') + ' aria-pressed="' + (showGaps ? 'true' : 'false') + '"' +
-      ' title="' + tr("Cells a companion drove through in this period without receiving anything. This is not proof of no coverage: at the edge of a node's range, another drive may well receive something.") + '">' + tr('Nothing received') + '</button>';
+      ' title="Cells a companion drove through in this period without receiving anything. This is not proof of no coverage: at the edge of a node\'s range, another drive may well receive something. Packets whose last hop has a 1-byte hash are not stored: they do not say which node was heard.">' + tr('Nothing received') + '</button>';
   }
 
   // gapFillOpacity: denser hatch for cells driven through more often (1 / 2-3 / 4+ samples).
@@ -237,11 +239,11 @@
   function coverageNodesHtml(p) {
     var nodes = (p && p.nodes) || [];
     var head = '<div style="font-weight:600;margin-bottom:4px">' +
-      trn(nodes.length, '{count} node heard here', '{count} nodes heard here') + '</div>';
+      nodes.length + (p && p.nodes_truncated ? '+' : '') + (nodes.length === 1 ? ' node heard here' : ' nodes heard here') + '</div>';
     if (!nodes.length) return head + '<div style="color:var(--text-muted)">n=' + (p ? p.count : 0) + '</div>';
     var rows = nodes.slice(0, COVERAGE_NODE_CAP).map(coverageNodeRow).join('');
     var more = (nodes.length > COVERAGE_NODE_CAP)
-      ? '<div style="color:var(--text-muted);font-size:11px;margin-top:3px">(' + tr('{count} more', { count: nodes.length - COVERAGE_NODE_CAP }) + ')</div>'
+      ? '<div style="color:var(--text-muted);font-size:11px;margin-top:3px">(' + (nodes.length - COVERAGE_NODE_CAP) + (p.nodes_truncated ? '+' : '') + ' more)</div>'
       : '';
     return head + '<div style="min-width:180px">' + rows + '</div>' + more;
   }
@@ -287,7 +289,7 @@
   // mine=1 was refused (the toggle is then cleared and the map redrawn).
   function fetchLayer(path, bbox, extra, seq) {
     var sentMine = mineSent();
-    return fetch(coverageUrl(path, bbox, map.getZoom(), days, selectedRx, sentMine) + extra).then(function (r) {
+    return CSApi.fetch(coverageUrl(path, bbox, map.getZoom(), days, selectedRx, sentMine) + extra).then(function (r) {
       var verdict = coverageReply(seq, drawSeq, r.status, sentMine);
       if (verdict === 'ignore') return null;
       if (verdict === 'mine-refused') {
@@ -299,6 +301,13 @@
     });
   }
 
+  function setTruncated(v) {
+    if (v === cellsTruncated) return;
+    cellsTruncated = v;
+    var legend = document.getElementById('rxLegend');
+    if (legend) legend.outerHTML = legendHtml();
+  }
+
   function drawSignalLayer(bbox) {
     // Gaps need a single companion's track, so not with mine (the server omits them too).
     var wantGaps = gapsAvailable() && showGaps && !mineSent();
@@ -307,6 +316,7 @@
       if (!fc || destroyed || !covLayer || layer !== 'signal') return;
       covLayer.clearLayers();
       setNoiseEmpty(false);
+      setTruncated(!!(fc.truncated || fc.gaps_truncated));
       if (wantGaps && showGaps) {
         ensureGapHatch();
         var gapCol = cssColor('--nq-cov-gap');
@@ -325,7 +335,7 @@
     }).catch(function (e) {
       console.warn('rx-coverage: coverage fetch failed', e);
       // #1: never leave stale hexes from a previous layer/view on screen.
-      if (!destroyed && covLayer && layer === 'signal' && seq === drawSeq) covLayer.clearLayers();
+      if (!destroyed && covLayer && layer === 'signal' && seq === drawSeq) { covLayer.clearLayers(); setTruncated(false); }
     });
   }
 
@@ -386,10 +396,11 @@
   var BOARD_COLS = [
     { key: 'name', label: 'Observer (companion)', cls: 'rxb-name' },
     { key: 'score', label: 'score', cls: 'rxb-score',
-      title: 'Each ~150 m cell this observer heard something in counts 1 divided by the number of observers that heard something there: a cell nobody else reached counts 1, a cell shared with 3 others counts 0.25. New ground scores more than driving busy areas again.' },
+      title: 'Each cell of about 300 m across this observer heard something in counts 1 divided by the number of observers that heard something there: a cell nobody else reached counts 1, a cell shared with 3 others counts 0.25. New ground scores more than driving busy areas again.' },
     { key: 'cells', label: 'cells', cls: 'rxb-cells',
-      title: 'Unique ~150 m cells where this observer heard something.' },
-    { key: 'nodes', label: 'nodes', cls: 'rxb-nodes' },
+      title: 'Unique cells, each about 300 m across, where this observer heard something.' },
+    { key: 'nodes', label: 'nodes', cls: 'rxb-nodes',
+      title: 'Different nodes this observer certainly heard. A path hash that several nodes share is left out.' },
     { key: 'receptions', label: 'pkts', cls: 'rxb-rec' }
   ];
 
@@ -469,7 +480,7 @@
   function fitToObserver() {
     if (!map || !selectedRx) { drawCoverage(); return; }
     var url = '/api/rx-coverage?bbox=-90,-180,90,180&z=' + Math.max(8, map.getZoom()) + '&days=' + days + '&rx=' + encodeURIComponent(selectedRx);
-    fetch(url).then(function (r) { return r.json(); }).then(function (fc) {
+    CSApi.fetch(url).then(function (r) { return r.json(); }).then(function (fc) {
       if (destroyed || !map) return;
       var minLat = 90, minLon = 180, maxLat = -90, maxLon = -180, any = false;
       (fc.features || []).forEach(function (f) {
@@ -486,7 +497,7 @@
   }
 
   function loadBoard() {
-    fetch('/api/rx-leaderboard?days=' + days + '&limit=25').then(function (r) { return r.json(); })
+    CSApi.fetch('/api/rx-leaderboard?days=' + days + '&limit=25').then(function (r) { return r.json(); })
       .then(function (d) { if (destroyed) return; boardCache = d.observers || []; renderBoard(); })
       .catch(function (e) {
         console.warn('rx-coverage: leaderboard fetch failed', e);
@@ -559,7 +570,7 @@
       container.innerHTML = '<div class="nq-msg">' + tr('Coverage is not enabled on this deployment.') + '</div>';
       return;
     }
-    selectedRx = ''; selectedName = ''; days = 7; boardCache = []; layer = 'signal'; mine = false; showGaps = true;
+    selectedRx = ''; selectedName = ''; days = 7; boardCache = []; layer = 'signal'; mine = false; showGaps = true; cellsTruncated = false;
     try {
       var p = (typeof getHashParams === 'function') ? getHashParams() : null;
       if (p) {
@@ -585,7 +596,7 @@
     if (!viewport) {
       viewport = { lat: 37.6, lon: -122.1, zoom: 9 };
       try {
-        var response = await fetch('/api/config/map');
+        var response = await CSApi.fetch('/api/config/map');
         var cfg = await response.json();
         if (cfg && Array.isArray(cfg.center) && cfg.center.length === 2) {
           viewport = parseViewportHash(new URLSearchParams({ lat: cfg.center[0], lon: cfg.center[1], zoom: cfg.zoom == null ? 9 : cfg.zoom }).toString()) || viewport;
@@ -594,6 +605,8 @@
     }
     if (destroyed || current !== generation) return;
     map = L.map('rxMap', { zoomControl: true, attributionControl: false }).setView([viewport.lat, viewport.lon], viewport.zoom);
+    // The tile credit, before the tiles so the control sees them (#2441).
+    if (typeof window.MC_addAttribution === 'function') window.MC_addAttribution(map);
     if (typeof window._applyTilesToNodeMap === 'function') window._applyTilesToNodeMap(map);
     else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
     covLayer = L.layerGroup().addTo(map);
@@ -657,12 +670,18 @@
   function destroy() {
     destroyed = true;
     generation++;
-    if (map) { try { map.remove(); } catch (e) {} map = null; }
+    if (map) {
+      // Bounded tile-sync registry: drop the record before Leaflet removal
+      // (the container can stay attached, so isConnected pruning can't see it).
+      try { if (window.__mcNodeTileSyncUnregister) window.__mcNodeTileSyncUnregister(map); } catch (e) {}
+      try { map.remove(); } catch (e) {}
+      map = null;
+    }
     covLayer = null;
     gapRenderer = null;
   }
 
   if (window.addEventListener) window.addEventListener('cs-auth-changed', onAuthChanged);
-  window.CSRxCoverage = { _test: { appLinkHtml: appLinkHtml, appPanelHtml: appPanelHtml, coverageUrl: coverageUrl, mineBtnHtml: mineBtnHtml, authUser: authUser, coverageReply: coverageReply, freshBody: freshBody } };
+  window.CSRxCoverage = { _test: { coverageNodesHtml: coverageNodesHtml, appLinkHtml: appLinkHtml, appPanelHtml: appPanelHtml, coverageUrl: coverageUrl, mineBtnHtml: mineBtnHtml, authUser: authUser, coverageReply: coverageReply, freshBody: freshBody } };
   registerPage('rx-coverage', { init: init, destroy: destroy });
 })();

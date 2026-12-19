@@ -10,6 +10,7 @@
  */
 'use strict';
 const vm = require('vm');
+const { loadApiBase } = require('./api-base-sandbox');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -32,6 +33,7 @@ function loadRoles(config) {
     fetch: () => Promise.resolve({ json: () => Promise.resolve(config || {}) }),
   };
   vm.createContext(ctx);
+  loadApiBase(ctx);
   vm.runInContext(ROLES_JS, ctx);
   // roles.js reads HEALTH_THRESHOLDS as a bare global; window.X does not create one here.
   for (const k of Object.keys(ctx.window)) ctx[k] = ctx.window[k];
@@ -173,17 +175,12 @@ async function liveDetail(node, stats = {}, healthFailed = false) {
       assert.match(html, new RegExp('Last Activity</td><td>' + new Date(recent).getTime() + '</td>'));
     }
   });
-  for (const role of ['repeater', 'room']) {
-    await test(`${role}: a recent shared-prefix relay is uncertain, not Online`, async () => {
+  await test('a relay time alone does not replace the last activity', async () => {
+    for (const role of ['repeater', 'room', 'companion']) {
       const html = await liveDetail({ public_key: 'a'.repeat(64), role, last_seen: old, last_relayed: recent });
-      assert.match(html, />Uncertain<\/span>/);
-      assert.doesNotMatch(html, /class="health-green"/);
+      assert.match(html, />Offline<\/span>/, role);
       assert.match(html, new RegExp('Last Activity</td><td>' + new Date(old).getTime() + '</td>'));
-    });
-  }
-  await test('companion relay attribution does not replace certain activity', async () => {
-    const html = await liveDetail({ public_key: 'a'.repeat(64), role: 'companion', last_seen: old, last_relayed: recent });
-    assert.match(html, />Offline<\/span>/);
+    }
   });
   await test('degraded, missing and malformed activity remain conservative', async () => {
     for (const [timestamp, label, display] of [[degraded, 'Degraded', new Date(degraded).getTime()], [null, 'Offline', '—'], ['bad date', 'Offline', '—']]) {

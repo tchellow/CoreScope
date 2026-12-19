@@ -152,11 +152,12 @@
 
   function ariaLabelFor(p, idx, total) {
     var name = p.name || (p.pubkey ? String(p.pubkey).slice(0, 8) : tr('unknown'));
-    var role = tr(p.role || 'unknown');
-    var base = tr('Hop {n} of {total}', { n: idx + 1, total: total }) + ', ' + name + ', ' + role;
-    if (p.isOrigin) base += ', ' + tr('originator');
-    if (p.isDest) base += ', ' + tr('destination');
-    if (p.resolved === false) base += ', ' + tr('unresolved');
+    var role = p.role || tr('unknown');
+    var base = 'Hop ' + (idx + 1) + ' of ' + total + ', ' + name + ', ' + role;
+    if (p.isOrigin) base += ', originator';
+    if (p.isDest) base += ', destination';
+    // A gpsless hop is identified, just missing coordinates.
+    if (p.resolved === false) base += p.gpsless ? ', no GPS coordinates' : ', unresolved';
     return base;
   }
 
@@ -190,7 +191,7 @@
     document.body.appendChild(svgNS);
   }
 
-  function buildLegend(container, resolvedCount, totalCount) {
+  function buildLegend(container, resolvedCount, totalCount, gpslessCount) {
     // Remove any prior legend
     var prior = container.querySelector('.mc-route-legend');
     if (prior) prior.remove();
@@ -210,11 +211,10 @@
           tr('Legend') +
         '</button>' +
         '<div id="mc-route-legend-body" class="mc-route-legend-body">' +
-          (resolvedCount < totalCount
-            ? '<div class="mc-route-resolved-badge" role="status">' +
-              tr('{resolved} of {total} hops resolved', { resolved: resolvedCount, total: totalCount }) + '</div>'
-            : '<div class="mc-route-resolved-badge" role="status">' +
-              tr('{resolved} of {total} hops resolved', { resolved: totalCount, total: totalCount }) + '</div>') +
+          '<div class="mc-route-resolved-badge" role="status">' +
+            resolvedCount + ' of ' + totalCount + ' hops resolved' +
+            (gpslessCount ? ' (' + gpslessCount + ' no GPS)' : '') +
+          '</div>' +
           '<ul class="mc-route-legend-list">' +
             '<li class="mc-route-legend-entry"><span class="mc-route-legend-glyph" aria-hidden="true">\u25B6</span><span>' + tr('origin (originator)') + '</span></li>' +
             '<li class="mc-route-legend-entry"><span class="mc-route-legend-glyph" aria-hidden="true">\u2691</span><span>' + tr('destination') + '</span></li>' +
@@ -271,6 +271,7 @@
     // last resolved hop becomes the destination.
     var total = positions.length;
     var resolvedCount = positions.filter(function (p) { return p.resolved !== false; }).length;
+    var gpslessCount = positions.filter(function (p) { return p.resolved === false && p.gpsless; }).length;
     positions.forEach(function (p, i) {
       if (i === 0 && !('isOrigin' in p)) p.isOrigin = true;
       if (i === total - 1 && !('isDest' in p)) p.isDest = true;
@@ -481,7 +482,7 @@
     // ── Overlay UI: legend + context label ──────────────────────────
     var container = mapRef.getContainer ? mapRef.getContainer() : document.getElementById('leaflet-map');
     if (container) {
-      buildLegend(container, resolvedCount, total);
+      buildLegend(container, resolvedCount, total, gpslessCount);
       buildContextLabel(container, opts.timestamp);
     }
   }

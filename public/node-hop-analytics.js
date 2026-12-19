@@ -77,7 +77,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       ? `<canvas id="hopCountChart" role="img" aria-label="${tr('Histogram and box plot of hop counts at this node for {noun}', { noun: noun })}"></canvas>`
       : `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px">${tr('No forwarded {noun} attributed to this node in this window.', { noun: noun })}</div>`;
     const note = ambiguous
-      ? `<div class="analytics-chart-desc">${trn(ambiguous, '{count} packet left out: the path prefix of this node is shared with another node there, so its hop position is unknown.', '{count} packets left out: the path prefix of this node is shared with another node there, so its hop position is unknown.')}</div>`
+      ? `<div class="analytics-chart-desc">${plural(ambiguous, 'packet')} left out: the path prefix there does not certainly name this node (shared with another node, also a recently retired one, or too short), so its hop position is unknown.</div>`
       : '';
     return `
       <div class="analytics-time-range" role="group" aria-label="${tr('Hop limit to inspect')}">${chips}</div>

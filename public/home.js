@@ -4,6 +4,9 @@
 (function () {
   let searchTimeout = null;
   let miniMap = null;
+  // Bumped by every loadHealth and by whatever replaces or tears down the page,
+  // so an answer that is no longer the newest request draws nothing (#2461).
+  let _healthGen = 0;
   let searchAbort = null; // AbortController for document-level listeners
   let _themeRefreshHandler = null;
 
@@ -33,6 +36,15 @@
     return _escHtml(tr(s)); // EMOJI-OK-LEGACY-RENDER
   }
   function _escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  // stats.avgSnr comes from direct receptions only; null means no observer
+  // heard the node's own transmission, so there is no SNR to grade.
+  function snrQuality(v) {
+    if (v == null) return { label: 'n/a', color: 'var(--text-muted)' };
+    if (v > 10) return { label: 'Excellent', color: 'var(--status-green)' };
+    if (v > 0) return { label: 'Good', color: 'var(--accent)' };
+    if (v > -5) return { label: 'Marginal', color: 'var(--status-yellow)' };
+    return { label: 'Poor', color: 'var(--status-red)' };
+  }
 
   const PREF_KEY = 'meshcore-user-level';
   const MY_NODES_KEY = 'meshcore-my-nodes'; // [{pubkey, name, addedAt}]
@@ -64,12 +76,20 @@
     }
     _themeRefreshHandler = function() {
       if (!localStorage.getItem(PREF_KEY)) showChooser(container);
-      else renderHome(container);
+      else {
+        const refresh = container.querySelector('#homeHealth.visible')?.refreshHealth;
+        const journey = container.querySelector('#homeJourney.visible');
+        renderHome(container);
+        if (refresh) refresh();
+        if (journey) container.querySelector('#homeJourney').replaceWith(journey);
+      }
     };
     window.addEventListener('theme-refresh', _themeRefreshHandler);
   }
 
   function showChooser(container) {
+    _healthGen++;
+    removeMiniMap(); // its container goes with the page content
     container.innerHTML = `
       <section class="home-chooser">
         <h1>${tr('Welcome to {site}', { site: escapeHtml(window.SITE_CONFIG?.branding?.siteName || 'CoreScope') })}</h1>
@@ -92,12 +112,14 @@
   }
 
   function renderHome(container) {
+    _healthGen++;
     const exp = isExperienced();
     const myNodes = getMyNodes();
     const hasNodes = myNodes.length > 0;
     const homeCfg = window.SITE_CONFIG?.home || null;
     const siteName = window.SITE_CONFIG?.branding?.siteName || 'CoreScope';
 
+    removeMiniMap(); // its container goes with the page content
     container.innerHTML = `
       <section class="home-hero">
         <svg class="home-hero-logo" xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" aria-hidden="true" focusable="false"><path d="M540 100 A 30 30 0 1 0 540 160" fill="none" stroke="var(--logo-accent)" stroke-width="8" opacity="1.00"/>
@@ -269,10 +291,20 @@
     }
   }
 
+  // Every path that drops the mini-map comes through here: the tile-sync
+  // record (nodes.js _applyTilesToNodeMap) goes first, then the Leaflet map.
+  function removeMiniMap() {
+    if (!miniMap) return;
+    if (typeof window.__mcNodeTileSyncUnregister === 'function') window.__mcNodeTileSyncUnregister(miniMap);
+    window.MC_safeRemoveMap(miniMap);
+    miniMap = null;
+  }
+
   function destroy() {
+    _healthGen++;
     clearTimeout(searchTimeout);
     if (searchAbort) { searchAbort.abort(); searchAbort = null; }
-    if (miniMap) { miniMap.remove(); miniMap = null; }
+    removeMiniMap();
     if (_themeRefreshHandler) { window.removeEventListener('theme-refresh', _themeRefreshHandler); _themeRefreshHandler = null; }
   }
 
@@ -315,8 +347,8 @@
 
         // SNR quality label
         const snrVal = stats.avgSnr;
-        const snrLabel = snrVal != null ? snrQualityLabel(snrVal) : null;
-        const snrColor = snrVal != null ? (snrVal > 10 ? 'var(--status-green)' : snrVal > 0 ? 'var(--accent)' : snrVal > -5 ? 'var(--status-yellow)' : 'var(--status-red)') : '#6b7280';
+        const { label: snrLabelEn, color: snrColor } = snrQuality(snrVal);
+        const snrLabel = tr(snrLabelEn);
 
         // Build sparkline from recent packets (packet timestamps → hourly buckets)
         const sparkHtml = buildSparkline(h.recentPackets || []);
@@ -332,7 +364,7 @@
           <div class="mnc-metrics">
             <div class="mnc-metric">
               <div class="mnc-val">${stats.packetsToday ?? 0}</div>
-              <div class="mnc-lbl">${tr('Packets today')}</div>
+              <div class="mnc-lbl">Packets today (UTC)</div>
             </div>
             <div class="mnc-metric">
               <div class="mnc-val">${obs.length}</div>
@@ -340,10 +372,10 @@
             </div>
             <div class="mnc-metric">
               <div class="mnc-val" style="color:${snrColor}">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div>
-              <div class="mnc-lbl">SNR${snrLabel ? ' · ' + snrLabel : ''}</div>
+              <div class="mnc-lbl">Direct SNR · ${snrLabel}</div>
             </div>
             <div class="mnc-metric">
-              <div class="mnc-val">${stats.avgHops != null ? stats.avgHops.toFixed(1) : '—'}</div>
+              <div class="mnc-val">${stats.avgHops != null ? Math.round(stats.avgHops) : '—'}</div>
               <div class="mnc-lbl">${tr('Avg hops')}</div>
             </div>
           </div>
@@ -422,13 +454,15 @@
       const hoursAgo = Math.floor((now - t) / 3600000);
       if (hoursAgo >= 0 && hoursAgo < 24) buckets[23 - hoursAgo]++;
     });
+    const shown = buckets.reduce((a, b) => a + b, 0);
+    const label = !shown ? 'No packets in 24h' : (shown === 1 ? 'Last packet' : `Last ${shown} packets`) + ', by hour (24h)';
     const max = Math.max(...buckets, 1);
     const bars = buckets.map(v => {
       const h = Math.max(2, Math.round((v / max) * 24));
       const opacity = v > 0 ? 0.4 + (v / max) * 0.6 : 0.1;
       return `<div class="home-spark-bar" style="height:${h}px;opacity:${opacity}"></div>`;
     }).join('');
-    return `<div class="home-spark-label">${tr('24h activity')}</div><div class="home-spark-bars">${bars}</div>`;
+    return `<div class="home-spark-label">${label}</div><div class="home-spark-bars">${bars}</div>`;
   }
 
   // ==================== STATS ====================
@@ -438,25 +472,31 @@
       const el = document.getElementById('homeStats');
       if (!el) return;
       el.innerHTML = `
-        <div class="home-stat"><div class="val">${s.totalTransmissions ?? s.totalPackets ?? '—'}</div><div class="lbl">${tr('Transmissions')}</div></div>
+        <div class="home-stat"><div class="val">${s.totalTransmissions ?? s.totalPackets ?? '—'}</div><div class="lbl" title="Distinct packets the server has loaded">Packets</div></div>
         <div class="home-stat"><div class="val">${s.totalNodes ?? '—'}</div><div class="lbl">${tr('Nodes')}</div></div>
         <div class="home-stat"><div class="val">${s.totalObservers ?? '—'}</div><div class="lbl">${tr('Observers')}</div></div>
-        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl">${tr('Last 24h')}</div></div>
+        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl" title="A packet that five observers heard counts five times">Receptions, 24h</div></div>
       `;
     } catch {}
   }
 
   // ==================== HEALTH DETAIL ====================
-  async function loadHealth(pubkey) {
+  async function loadHealth(pubkey, previousRequest) {
     const card = document.getElementById('homeHealth');
     const journey = document.getElementById('homeJourney');
     if (!card) return;
+    const gen = ++_healthGen;
+    removeMiniMap(); // its container goes with the card's content
     card.innerHTML = '<p style="color:var(--text-muted);padding:12px">' + tr('Loading…') + '</p>';
     card.classList.add('visible');
     if (journey) journey.classList.remove('visible');
 
     try {
-      const h = await api('/nodes/' + encodeURIComponent(pubkey) + '/health', { ttl: CLIENT_TTL.nodeHealth });
+      const request = previousRequest || api('/nodes/' + encodeURIComponent(pubkey) + '/health', { ttl: CLIENT_TTL.nodeHealth });
+      // A theme refresh reuses even an in-flight answer for this selection.
+      card.refreshHealth = () => loadHealth(pubkey, request);
+      const h = await request;
+      if (gen !== _healthGen) return;
       const node = h.node || {};
       const stats = h.stats || {};
       const packets = h.recentPackets || [];
@@ -471,8 +511,9 @@
       const statusMsg = heard ? tr('Last heard {time}', { time: timeAgo(heard) }) : tr('No packets in the current window');
 
       const snrVal = stats.avgSnr;
-      const snrLabel = snrVal != null ? snrQualityLabel(snrVal) : '';
+      const snrLabel = tr(snrQuality(snrVal).label);
 
+      removeMiniMap(); // its container goes with the card's content
       card.innerHTML = `
         <div class="health-banner ${color}">
           <span class="${status === 'healthy' ? 'status-ok' : status === 'degraded' ? 'status-warn' : 'status-err'}" aria-label="${status}">${status === 'healthy' ? '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check-circle"/></svg>' : status === 'degraded' ? '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg>' : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-x-circle"/></svg>'}</span>
@@ -481,11 +522,11 @@
         </div>
         <div class="health-body">
           <div class="health-metrics">
-            <div class="health-metric"><div class="val">${stats.packetsToday ?? '—'}</div><div class="lbl">${tr('Packets Today')}</div></div>
+            <div class="health-metric"><div class="val">${stats.packetsToday ?? '—'}</div><div class="lbl">Packets Today (UTC)</div></div>
             <div class="health-metric"><div class="val">${observers.length}</div><div class="lbl">${tr('Observers')}</div></div>
             <div class="health-metric"><div class="val">${heard ? timeAgo(heard) : '—'}</div><div class="lbl">${tr('Last seen')}</div></div>
-            <div class="health-metric"><div class="val">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div><div class="lbl">${tr('Avg SNR')}${snrLabel ? ' · ' + snrLabel : ''}</div></div>
-            <div class="health-metric"><div class="val">${stats.avgHops != null ? stats.avgHops.toFixed(1) : '—'}</div><div class="lbl">${tr('Avg Hops')}</div></div>
+            <div class="health-metric"><div class="val">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div><div class="lbl">Direct SNR · ${snrLabel}</div></div>
+            <div class="health-metric"><div class="val">${stats.avgHops != null ? Math.round(stats.avgHops) : '—'}</div><div class="lbl">${tr('Avg Hops')}</div></div>
           </div>
           ${observers.length ? `<div class="health-observers"><strong>${tr('Heard by:')}</strong> ${observers.map(o => escapeHtml(o.observer_name || o.observer_id)).join(', ')}</div>` : ''}
           ${hasLocation ? '<div class="health-map" id="healthMap"></div>' : ''}
@@ -496,6 +537,7 @@
               const obsId = p.observer_name || p.observer_id || '?';
               return `<div class="timeline-item" tabindex="0" role="button" data-pkt='${JSON.stringify({
                 from: node.name || truncate(pubkey, 12),
+                sent: String(decoded.pubKey || '').toLowerCase() === pubkey.toLowerCase(),
                 observers: [obsId],
                 type: p.payload_type,
                 time: p.timestamp || p.created_at
@@ -522,18 +564,25 @@
 
       // Mini map
       if (hasLocation && typeof L !== 'undefined') {
-        if (miniMap) { miniMap.remove(); miniMap = null; }
         const mapEl = document.getElementById('healthMap');
         if (mapEl) {
           miniMap = L.map(mapEl, { zoomControl: false, attributionControl: false }).setView([node.lat, node.lon], 12);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(miniMap);
+          // The tile credit, before the tiles so the control sees them (#2441).
+          if (typeof window.MC_addAttribution === 'function') window.MC_addAttribution(miniMap, { compact: true });
+          // The shared helper (nodes.js) builds the pick for the current theme
+          // and keeps following it: a pick here or in another tab, a theme
+          // flip. Plain OSM if nodes.js is absent.
+          if (typeof window._applyTilesToNodeMap === 'function') window._applyTilesToNodeMap(miniMap);
+          else L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(miniMap);
           L.marker([node.lat, node.lon]).addTo(miniMap);
-          setTimeout(() => miniMap.invalidateSize(), 100);
+          // The map may be removed or replaced before the timer fires.
+          const m = miniMap;
+          setTimeout(() => { if (miniMap === m) m.invalidateSize(); }, 100);
         }
       }
 
       // Scroll to health card
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!previousRequest) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       // Timeline click/keyboard → journey
       card.querySelectorAll('.timeline-item').forEach(item => {
@@ -544,6 +593,8 @@
         });
       });
     } catch (e) {
+      if (gen !== _healthGen) return;
+      removeMiniMap();
       card.innerHTML = '<p style="color:var(--status-red, #ef4444);padding:12px">' + tr('Failed to load node health.') + '</p>';
     }
   }
@@ -552,7 +603,7 @@
     const el = document.getElementById('homeJourney');
     if (!el) return;
     const nodes = [];
-    nodes.push({ name: data.from, meta: tr('Sender') });
+    nodes.push({ name: data.from, meta: data.sent ? 'Sender' : 'Sender, relay or recipient' });
     if (data.observers && data.observers.length) {
       data.observers.forEach(o => nodes.push({ name: o, meta: tr('Observer') }));
     }
@@ -568,9 +619,6 @@
   function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function escapeAttr(s) { return String(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function timeSinceMs(d) { return Date.now() - d.getTime(); }
-  function snrQualityLabel(snr) {
-    return snr > 10 ? tr('Excellent') : snr > 0 ? tr('Good') : snr > -5 ? tr('Marginal') : tr('Poor');
-  }
 
   function checklist(homeCfg) {
     var html = '';
@@ -605,6 +653,8 @@
     }
     return html;
   }
+
+  if (typeof window !== 'undefined') window._homeSnrQuality = snrQuality;
 
   registerPage('home', { init, destroy });
 })();

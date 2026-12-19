@@ -113,29 +113,48 @@
       submitBtn('Change address') + msgBox('emailMsg') + '</form>' +
       '<h3>Devices</h3><ul class="account-sessions" id="sessList"></ul>' + msgBox('sessMsg') +
       '<h3>Companions</h3><ul class="account-sessions" id="compList"></ul>' + msgBox('compMsg') +
+      '<h3 id="repeaters">My repeaters</h3><ul class="account-sessions" id="myRepList"></ul>' + msgBox('myRepMsg') +
       (observerLoginsOn() ? '<h3 id="observers">Observer MQTT login</h3><div id="obsLoginSection"></div>' + msgBox('obsLoginMsg') : '') +
       (window.CSProposals && window.CSProposals.enabled() ? '<h3>My proposals</h3><div id="propList"></div>' + msgBox('propMsg') : '') +
       (window.CSNotify && window.CSNotify.enabled() ? '<h3 id="notifications">Notifications</h3><div id="notifySection"></div>' + msgBox('notifyMsg') : '') +
       (window.CSSettingsSync ? '<h3>Settings sync</h3><div id="syncSection"></div>' : '') +
       '<h3>My data</h3>' +
       '<p class="account-hint">One JSON file with everything this instance stores about your account: profile, devices, synced settings, proposals, notifications, and your account and mail history. Passwords and login tokens are not included.</p>' +
-      '<div class="account-actions"><a class="account-btn account-btn-secondary" id="accountExport" href="/api/account/export" download>Download my data</a></div>' +
+      '<div class="account-actions"><a class="account-btn account-btn-secondary" id="accountExport" href="' + escapeHtml(CSApi.url('/api/account/export')) + '" download>Download my data</a></div>' +
       '<h3>Delete account</h3><form id="delForm" class="account-form" novalidate>' +
       '<p class="account-hint">This removes your account permanently. Server backups can still hold a copy for a few days until they rotate out.</p>' +
       field('delPw', 'Current password', 'password', 'current-password') +
       submitBtn('Delete my account', true) + msgBox('delMsg') + '</form>');
   }
 
-  // A CoreDrive RX device token (kind "device") shows its label and a marker;
-  // a browser session its user agent. Both are revoked with the same button.
+  // What a device token's repeater scopes allow, as shown under its name.
+  var DEVICE_SCOPE_TEXT = { 'repeater:claim': 'claim repeaters', 'repeater:edit': 'edit repeater details' };
+
+  // A device token without scopes or with rx is CoreDrive RX; any other app
+  // shows its label (the device name it sent).
+  function deviceName(s) {
+    var scopes = s.scopes || [];
+    if (!scopes.length || scopes.indexOf('rx') !== -1) return 'CoreDrive RX' + (s.label ? ' – ' + s.label : '');
+    return s.label || 'App';
+  }
+
+  function deviceScopesText(s) {
+    var parts = (s.scopes || []).map(function (sc) { return DEVICE_SCOPE_TEXT[sc]; }).filter(Boolean);
+    return parts.length ? 'can ' + parts.join(' and ') + ' · ' : '';
+  }
+
+  // A device token (kind "device") shows its name, a marker and what it may
+  // do; a browser session its user agent. Both are revoked with the same
+  // button.
   function sessionsHtml(list) {
     var html = '';
     (list || []).forEach(function (s) {
       var device = s.kind === 'device';
-      var name = device ? 'CoreDrive RX' + (s.label ? ' – ' + s.label : '') : (s.userAgent || 'Unknown device');
+      var name = device ? deviceName(s) : (s.userAgent || 'Unknown device');
       html += '<li' + (device ? ' data-kind="device"' : '') + '><span>' + escapeHtml(name) +
         (device ? ' <span class="um-chip um-chip-device">app</span>' : '') +
-        '<br><small>last seen ' + escapeHtml(fmtDate(s.lastSeenAt)) + '</small></span>' +
+        '<br><small>' + (device ? escapeHtml(deviceScopesText(s)) : '') +
+        'last seen ' + escapeHtml(fmtDate(s.lastSeenAt)) + '</small></span>' +
         (s.current ? '<span class="um-chip">this device</span>'
                    : '<button type="button" class="account-btn account-btn-secondary" data-sess="' + escapeHtml(String(s.id)) + '">Log out</button>') + '</li>';
     });
@@ -162,6 +181,94 @@
         '" aria-label="Unlink ' + escapeHtml(name) + '">Unlink</button></li>';
     });
     return html;
+  }
+
+  // How a claimed repeater sounds on the mesh, with the rule the node pages
+  // use (getNodeStatus from roles.js: silent past the repeater threshold is
+  // stale). fns carries getNodeStatus and timeAgo so tests can pass the real
+  // ones in.
+  // An inactive repeater (retention dropped it from the node list, which is
+  // also why its row has no node page to link to) says so in every state.
+  function repeaterHealth(r, fns) {
+    var h = repeaterHealthBase(r, fns);
+    if (r.inactive && r.known) h.text += ' · no longer in the node list';
+    return h;
+  }
+  function repeaterHealthBase(r, fns) {
+    if (!r.known) return { state: 'gone', rank: 0, text: 'no longer in the database' };
+    if (!r.lastHeard) return { state: 'stale', rank: 1, text: 'never heard' };
+    var node = { role: r.role || 'repeater', last_heard: r.lastHeard };
+    var state = fns.getNodeStatus(node);
+    var when = fns.timeAgo(r.lastHeard);
+    if (state === 'active') return { state: state, rank: 2, text: 'heard ' + when };
+    return { state: 'stale', rank: 1, text: 'silent, last heard ' + when };
+  }
+
+  var HEALTH_CHIP = { active: 'um-status-active', stale: 'um-status-disabled', gone: 'um-chip-unsubscribed' };
+
+  // The repeaters this account claimed, silent ones first, each with its
+  // saved status, the other maintainers, an Unclaim button and the pending
+  // requests to join its maintainers (Approve, Decline); then the account's
+  // own pending requests (requested), each with Withdraw. A repeater
+  // retention moved to inactive_nodes (inactive) is listed as silent from
+  // its last advert there. Inactive and unknown rows show the name as plain
+  // text: /api/nodes/{pubkey} reads only nodes, so the node page would say
+  // Node not found.
+  function myRepeatersHtml(list, fns, requested) {
+    fns = fns || { getNodeStatus: window.getNodeStatus, timeAgo: window.timeAgo };
+    var pending = (requested || []).map(myRequestHtml).join('');
+    if (!list || !list.length) {
+      return (pending || '<li class="account-empty" id="myRepEmpty"><span>You have not claimed a repeater. ' +
+        'Open a repeater\'s node page and choose Claim under Repeater info; it then shows up here.</span></li>');
+    }
+    var rows = list.map(function (r, i) { return { r: r, h: repeaterHealth(r, fns), i: i }; });
+    rows.sort(function (a, b) { return a.h.rank - b.h.rank || a.i - b.i; });
+    var html = '';
+    rows.forEach(function (x) {
+      var r = x.r, h = x.h;
+      var name = r.name || shortKey(r.pubkey);
+      var others = r.comaintainers || [];
+      var linked = r.known && !r.inactive;
+      html += '<li data-pubkey="' + escapeHtml(r.pubkey) + '" data-health="' + escapeHtml(h.state) + '"><span>' +
+        (linked ? '<a href="#/nodes/' + encodeURIComponent(r.pubkey) + '">' + escapeHtml(name) + '</a> '
+          : '<span class="account-rep-name">' + escapeHtml(name) + '</span> ') +
+        '<small><code>' + escapeHtml(shortKey(r.pubkey)) + '</code></small> ' +
+        '<span class="um-chip ' + HEALTH_CHIP[h.state] + '">' + escapeHtml(h.text) + '</span>' +
+        '<br><small>' + escapeHtml(r.status ? 'status ' + r.status : 'no details yet') +
+        ' · claimed ' + escapeHtml(fmtDate(r.claimedAt)) +
+        (others.length ? ' · also maintained by ' + escapeHtml(others.join(', ')) : '') + '</small>' +
+        reviewHtml(r) +
+        '</span><button type="button" class="account-btn account-btn-secondary" data-unclaim="' + escapeHtml(r.pubkey) +
+        '" aria-label="Unclaim ' + escapeHtml(name) + '">Unclaim</button></li>';
+    });
+    return html + pending;
+  }
+
+  // reviewHtml lists the pending requests to join one claimed repeater's
+  // maintainers, each with Approve and Decline ('' when none).
+  function reviewHtml(r) {
+    var reqs = r.claimRequests || [];
+    return reqs.map(function (q) {
+      var attrs = ' data-pubkey="' + escapeHtml(r.pubkey) + '" data-uid="' + escapeHtml(String(q.userId)) + '"';
+      return '<br><small class="account-rep-request">' + escapeHtml(q.displayName) + ' asked to maintain it on ' +
+        escapeHtml(fmtDate(q.requestedAt)) + '</small> ' +
+        '<button type="button" class="account-btn account-btn-secondary" data-review="approve"' + attrs +
+        ' aria-label="Approve ' + escapeHtml(q.displayName) + '">Approve</button> ' +
+        '<button type="button" class="account-btn account-btn-secondary" data-review="decline"' + attrs +
+        ' aria-label="Decline ' + escapeHtml(q.displayName) + '">Decline</button>';
+    }).join('');
+  }
+
+  // myRequestHtml is one of the account's own pending requests.
+  function myRequestHtml(q) {
+    var name = q.name || shortKey(q.pubkey);
+    return '<li data-pubkey="' + escapeHtml(q.pubkey) + '" data-requested><span>' +
+      '<a href="#/nodes/' + encodeURIComponent(q.pubkey) + '">' + escapeHtml(name) + '</a> ' +
+      '<small><code>' + escapeHtml(shortKey(q.pubkey)) + '</code></small> ' +
+      '<span class="um-chip">request pending</span>' +
+      '<br><small>asked ' + escapeHtml(fmtDate(q.requestedAt)) + ', waiting for a maintainer or an admin to approve it</small></span>' +
+      '<button type="button" class="account-btn account-btn-secondary" data-withdraw="' + escapeHtml(q.pubkey) +
+      '" aria-label="Withdraw request for ' + escapeHtml(name) + '">Withdraw</button></li>';
   }
 
   function observerLoginsOn() { return !!(window.MC_USER_MGMT && window.MC_USER_MGMT.observerLogins); }
@@ -244,6 +351,8 @@
         field('loginPassword', 'Password', 'password', 'current-password') +
         submitBtn('Log in') + msgBox() + '</form>' +
         '<p class="account-links"><a href="#/account/forgot">Forgot password?</a> · <a href="#/account/register">Create an account</a></p>');
+      var pushover = window.CSNotify && window.CSNotify.pushoverOutcome();
+      if (pushover) CSAuth.say('accountMsg', pushover[0], pushover[1]);
       onSubmit('loginForm', function () {
         return CSAuth.request('POST', '/api/auth/login', { email: val('loginEmail'), password: val('loginPassword') }).then(function (r) {
           if (!r.ok) { CSAuth.say('accountMsg', CSAuth.errText(r), false); return; }
@@ -446,20 +555,59 @@
         }).catch(function () { CSAuth.say('compMsg', 'Network error, try again.', false); });
       }
       document.getElementById('compList').addEventListener('click', function (e) {
-        var pk = e.target && e.target.getAttribute && e.target.getAttribute('data-unlink');
-        if (!pk) return;
+        var btn = e.target;
+        var pk = btn && btn.getAttribute && btn.getAttribute('data-unlink');
+        if (!pk || btn.disabled) return;
         if (!window.confirm('Unlink this companion? Its coverage no longer counts as yours. ' +
           'Link it again by logging in from CoreDrive RX.')) return;
+        btn.disabled = true; // a second click while the DELETE runs would 404 over the success message
         return CSAuth.request('DELETE', '/api/account/companions/' + encodeURIComponent(pk)).then(function (r) {
           CSAuth.say('compMsg', r.ok ? 'Companion unlinked.' : CSAuth.errText(r), r.ok);
-          loadCompanions();
-        }).catch(function () { CSAuth.say('compMsg', 'Network error, try again.', false); });
+          return loadCompanions(); // the button stays disabled until the list is redrawn
+        }).catch(function () { CSAuth.say('compMsg', 'Network error, try again.', false); })
+          .then(function () { btn.disabled = false; });
       });
       loadCompanions();
+
+      function loadMyRepeaters() {
+        return CSAuth.request('GET', '/api/account/repeaters').then(function (r) {
+          var list = document.getElementById('myRepList');
+          if (!list) return;
+          if (!r.ok) { CSAuth.say('myRepMsg', CSAuth.errText(r), false); return; }
+          list.innerHTML = myRepeatersHtml(r.data && r.data.repeaters, null, r.data && r.data.requested);
+        }).catch(function () { CSAuth.say('myRepMsg', 'Network error, try again.', false); });
+      }
+      document.getElementById('myRepList').addEventListener('click', function (e) {
+        var btn = e.target;
+        if (!btn || !btn.getAttribute || btn.disabled) return;
+        var review = btn.getAttribute('data-review');
+        var call, done;
+        if (review) {
+          call = ['POST', '/api/repeaters/' + encodeURIComponent(btn.getAttribute('data-pubkey')) + '/claim-requests/' +
+            encodeURIComponent(btn.getAttribute('data-uid')) + '/' + review];
+          done = review === 'approve' ? 'Request approved.' : 'Request declined. They can ask again in 7 days.';
+        } else {
+          var withdraw = btn.getAttribute('data-withdraw');
+          var pk = withdraw || btn.getAttribute('data-unclaim');
+          if (!pk) return;
+          if (!window.confirm(withdraw ? 'Withdraw your request to maintain this repeater?'
+            : 'Unclaim this repeater? Your name is no longer shown as its maintainer.')) return;
+          call = ['DELETE', '/api/repeaters/' + encodeURIComponent(pk) + '/claim'];
+          done = withdraw ? 'Request withdrawn.' : 'Repeater unclaimed.';
+        }
+        btn.disabled = true; // a second click while the request runs would 404 over the success message
+        return CSAuth.request(call[0], call[1]).then(function (r) {
+          CSAuth.say('myRepMsg', r.ok ? done : CSAuth.errText(r), r.ok);
+          return loadMyRepeaters(); // the button stays disabled until the list is redrawn
+        }).catch(function () { CSAuth.say('myRepMsg', 'Network error, try again.', false); })
+          .then(function () { btn.disabled = false; });
+      });
+      loadMyRepeaters().then(function () { scrollToSection('repeaters'); });
     }
   };
 
   function init(app, routeParam) {
+    if (CSApi.anonymous) { app.innerHTML = shell('Accounts', CSBeta.classicOnlyHtml('Logging in')); return; }
     if (!window.CSAuth) { app.innerHTML = shell('Accounts', '<p>Accounts are not available.</p>'); return; }
     app.innerHTML = shell('Accounts', '<p>Loading…</p>');
     // A page left before the session is known must not render over the next one (#2230).
@@ -487,5 +635,5 @@
   }
 
   registerPage('account', { init: init, destroy: destroy });
-  window.CSAccount = { _test: { profileHtml: profileHtml, sessionsHtml: sessionsHtml, companionsHtml: companionsHtml, observerLoginHtml: observerLoginHtml, renewLinkHtml: renewLinkHtml, views: views, checkMailHtml: checkMailHtml } };
+  window.CSAccount = { _test: { profileHtml: profileHtml, sessionsHtml: sessionsHtml, companionsHtml: companionsHtml, myRepeatersHtml: myRepeatersHtml, observerLoginHtml: observerLoginHtml, renewLinkHtml: renewLinkHtml, views: views, checkMailHtml: checkMailHtml } };
 })();

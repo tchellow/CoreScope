@@ -19,8 +19,39 @@ function routeTypeName(n) { return ROUTE_TYPES[n] || 'UNKNOWN'; }
 function payloadTypeName(n) { return window.PayloadLabels.api.shortById(n) || 'UNKNOWN'; }
 function payloadTypeColor(n) { return PAYLOAD_COLORS[n] || 'unknown'; }
 function isTransportRoute(rt) { return rt === 0 || rt === 3; }
-/** Byte offset of path_len in raw_hex: 5 for transport routes (4 bytes of next/last hop codes precede it), 1 otherwise. */
+/** Byte offset of path_len in raw_hex: 5 for transport routes (the 4 bytes of transport codes precede it), 1 otherwise. */
 function getPathLenOffset(routeType) { return isTransportRoute(routeType) ? 5 : 1; }
+/**
+ * The server decoder's anomaly for a packet (cmd/server/decoder.go,
+ * DecodedPacket.anomaly, same rule): decoded_json holds only the payload, so
+ * pages that show a stored packet derive it here. A TRACE with a route that is
+ * not sent DIRECT: the firmware handles a TRACE only on a direct route
+ * (Mesh.cpp onRecvPacket).
+ */
+function packetAnomaly(payloadType, routeType, decoded) {
+  if (payloadType === 9 && decoded && decoded.pathData && routeType != null && routeType !== 2 && routeType !== 3) {
+    return 'TRACE packet with non-DIRECT routing (expected DIRECT or TRANSPORT_DIRECT)';
+  }
+  return '';
+}
+/**
+ * A spread between receive times as text. Observation times are whole
+ * seconds, each from its observer's clock or the ingest time
+ * (cmd/ingestor/main.go resolveRxTimeCore), so nothing finer is shown.
+ */
+function formatReceiveSpread(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return 'same second';
+  if (s < 60) return s + ' s';
+  if (s < 3600) return (s / 60).toFixed(1) + ' min';
+  return (s / 3600).toFixed(1) + ' h';
+}
+
+/** Route type from raw_hex's header byte (firmware Packet.h: bits 0-1), or null without one. */
+function rawHexRouteType(rawHex) {
+  if (typeof rawHex !== 'string' || !/^[0-9a-f]{2}/i.test(rawHex)) return null;
+  return parseInt(rawHex.slice(0, 2), 16) & 0x03;
+}
 /**
  * Path hash size (1-3 bytes) the originator chose, from raw_hex's path byte, or
  * 0 when the packet carries none. Same rule as packetpath.HashSize on the
@@ -35,7 +66,7 @@ function pathHashSize(rawHex) {
   if (typeof rawHex !== 'string' || !/^[0-9a-f]{2}/i.test(rawHex)) return 0;
   const header = parseInt(rawHex.slice(0, 2), 16);
   if (((header >> 2) & 0x0F) === PAYLOAD_TRACE) return 0;
-  const routeType = header & 0x03;
+  const routeType = rawHexRouteType(rawHex);
   const off = getPathLenOffset(routeType) * 2;
   const pathHex = rawHex.slice(off, off + 2);
   if (!/^[0-9a-f]{2}$/i.test(pathHex)) return 0;
@@ -140,11 +171,49 @@ const CLIENT_TTL = {
   nodeAnalytics: 60000, nodeSearch: 10000
 };
 // Fetch server cache config and use as client TTLs (server values are in seconds)
-fetch('/api/config/cache').then(r => r.json()).then(cfg => {
+CSApi.fetch('/api/config/cache').then(r => r.json()).then(cfg => {
   for (const [k, v] of Object.entries(cfg)) {
     if (k in CLIENT_TTL && typeof v === 'number') CLIENT_TTL[k] = v * 1000;
   }
 }).catch(() => {});
+// A packaged UI (a static host, the web container) can fail in two ways the
+// embedded UI never sees, and both would otherwise leave pages silently
+// empty. A blocked CORS request (the server does not list this origin)
+// rejects with a TypeError and no status: that becomes code
+// 'network_or_cors'. A wrong API base answers with a static host's HTML:
+// that becomes code 'not_json'. Each shows one toast a minute at most.
+const _apiProblemShownAt = {};
+function apiProblem(code, message, cause) {
+  const err = new Error(message);
+  err.code = code;
+  if (cause) err.cause = cause;
+  const now = Date.now();
+  if (!_apiProblemShownAt[code] || now - _apiProblemShownAt[code] > 60000) {
+    _apiProblemShownAt[code] = now;
+    if (window.CSAuth && typeof window.CSAuth.notify === 'function') window.CSAuth.notify(message);
+  }
+  return err;
+}
+async function apiFetchOrExplain(path) {
+  try {
+    return await CSApi.fetch('/api' + path);
+  } catch (e) {
+    if (CSApi.crossOrigin && e instanceof TypeError) throw apiProblem('network_or_cors', "Can't reach the CoreScope API", e);
+    throw e;
+  }
+}
+function rejectHtmlResponse(res, path) {
+  const ct = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Content-Type') : null;
+  // Only HTML is refused: an /api answer is never a page, while some JSON
+  // handlers leave Content-Type to Go's sniffing (text/plain).
+  if (ct && /^text\/html/i.test(ct)) {
+    const err = apiProblem('not_json', 'Server returned an unexpected response');
+    err.status = res.status;
+    err.path = path;
+    err.retryAfter = res.headers.get('Retry-After');
+    throw err;
+  }
+}
 async function api(path, { ttl = 0, bust = false } = {}) {
   const t0 = performance.now();
   if (!bust && ttl > 0) {
@@ -162,7 +231,8 @@ async function api(path, { ttl = 0, bust = false } = {}) {
   const promise = (async () => {
     // Issue #1659: 503 with Retry-After indicates server-side warm-up
     // (analytics recomputer first-pass, index build, etc.). Retry with
-    // exponential backoff capped at 30s, up to 6 attempts (~63s total),
+    // exponential backoff capped at 30s: the server's own warm-up answer
+    // (JSON) for up to 10 minutes of waiting, any other 503 up to 6 attempts,
     // so the analytics cards never display the stale post-restart slice.
     //
     // PR #1688 r1 (adv #1 + munger #4): use a single `notified` flag
@@ -176,15 +246,29 @@ async function api(path, { ttl = 0, bust = false } = {}) {
     let attempt = 0;
     let delay = 1000;
     const maxAttempts = 6;
+    // The server's own warm-up 503 (JSON with Retry-After) lasts until its
+    // startup load is done, which can take minutes on a large mesh: retry it
+    // for this much waiting instead of maxAttempts. Any other 503 (a proxy
+    // error page) keeps the attempt cap.
+    const warmupBudgetMs = 10 * 60 * 1000;
+    let waited = 0;
     let notified = false;
     try {
       while (true) {
-        const res = await fetch('/api' + path);
-        if (res.status === 503 && attempt < maxAttempts) {
-          const ra = parseInt(res.headers.get('Retry-After'), 10);
-          const wait = isFinite(ra) && ra > 0 ? ra * 1000 : delay;
+        const res = await apiFetchOrExplain(path);
+        // On a packaged UI, a static host or proxy error page is not a server
+        // warm-up response, even when its status is 503: explain it before
+        // status/retry handling. The embedded UI keeps its old handling: a
+        // proxy's HTML 503 is retried below, and the server's SPA fallback for
+        // an unknown /api path fails to parse.
+        if (!CSApi.embedded) rejectHtmlResponse(res, path);
+        const ra = res.status === 503 ? parseInt(res.headers.get('Retry-After'), 10) : NaN;
+        const serverWarmup = isFinite(ra) && ra > 0 && /json/i.test(res.headers.get('Content-Type') || '');
+        if (res.status === 503 && (serverWarmup ? waited < warmupBudgetMs : attempt < maxAttempts)) {
+          const wait = Math.min(isFinite(ra) && ra > 0 ? ra * 1000 : delay, 30000);
           if (!notified) { _warmupNotify_1659(true); notified = true; }
-          await new Promise(r => setTimeout(r, Math.min(wait, 30000)));
+          await new Promise(r => setTimeout(r, wait));
+          waited += wait;
           delay = Math.min(delay * 2, 30000);
           attempt++;
           continue;
@@ -286,10 +370,8 @@ async function fetchAllNodes(extraQuery = '', { ttl = 0, pageSize = 500, safetyC
     // where nothing is ever filtered; elsewhere one filtered node in page 1
     // stranded every node behind it. `has_more` is computed server-side before
     // those filters run.
-    // An empty page always ends it: there is nothing here, and OFFSET means
-    // nothing behind it either. Checked first so a server reporting has_more
-    // against a concurrently-shrinking table cannot spin us to safetyCap.
-    if (page.length === 0) break;
+    // An empty page is no end either: with an area filter every row of a page
+    // can be dropped. safetyCap bounds the loop.
     if (data && typeof data.has_more === 'boolean') {
       if (!data.has_more) break;
       continue;
@@ -297,6 +379,7 @@ async function fetchAllNodes(extraQuery = '', { ttl = 0, pageSize = 500, safetyC
     // Server predates `has_more`: fall back to a zero-length page, the only
     // remaining end-of-data signal that filtering cannot fake. Costs one extra
     // request per load against an old server; a short page no longer stops us.
+    if (page.length === 0) break;
   }
   // Dedup by public_key: the sort window (last_seen DESC by default) can shift
   // under concurrent ingest, repeating a row across a page boundary. Rows
@@ -597,6 +680,44 @@ function formatChartAxisLabel(d, shortForm) {
   return pad2(month) + '-' + pad2(day) + ' ' + timeStr;
 }
 
+// Browsers that render without a GPU (no WebGL, or WebGL on a software
+// rasterizer such as SwiftShader or llvmpipe) pay for every backdrop blur on
+// every frame. gl is a WebGL context or null; a context that hides its
+// renderer counts as a GPU, so the default look stays.
+function isSoftwareRenderer(gl) {
+  if (!gl) return true;
+  var ext = gl.getExtension('WEBGL_debug_renderer_info');
+  var renderer = String((ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
+  return /swiftshader|llvmpipe|softpipe|basic render driver/i.test(renderer);
+}
+
+// Sets html.cs-software-render when the browser renders in software, so
+// stylesheets can drop costly effects there. Probes WebGL once and frees the
+// probe context. Records the result in html[data-render-probe] ('software' or
+// 'gpu') so tests can wait for the probe. Returns whether the class was set.
+function markSoftwareRendering(doc) {
+  var gl = null;
+  try { gl = doc.createElement('canvas').getContext('webgl'); } catch (e) { gl = null; }
+  var soft = isSoftwareRenderer(gl);
+  if (gl) {
+    var lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+  }
+  doc.documentElement.classList.toggle('cs-software-render', soft);
+  doc.documentElement.setAttribute('data-render-probe', soft ? 'software' : 'gpu');
+  return soft;
+}
+
+// Runs the probe when the page is idle, but no later than 2 s after load: a
+// busy page (the Live map animating every frame) may never be idle. The probe
+// only picks a cheaper look, so a failure keeps the default look and nothing
+// else.
+function scheduleSoftwareRenderProbe(win, doc) {
+  var run = function () { try { markSoftwareRendering(doc); } catch (e) { /* keep the default look */ } };
+  if (win.requestIdleCallback) win.requestIdleCallback(run, { timeout: 2000 });
+  else setTimeout(run, 200);
+}
+
 function truncate(str, len) {
   if (!str) return '';
   return str.length > len ? str.slice(0, len) + '…' : str;
@@ -892,8 +1013,7 @@ function connectWS() {
   clearTimeout(wsReconnectTimer);
   wsReconnectTimer = null;
   dropWS();
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const sock = new WebSocket(`${proto}//${location.host}`);
+  const sock = new WebSocket(CSApi.wsUrl('/ws'));
   ws = sock;
   // Measured from creation, so a handshake that never completes is caught too.
   wsLastMessageAt = Date.now();
@@ -1167,18 +1287,38 @@ const pages = {};
 function registerPage(name, mod) { pages[name] = mod; }
 
 // Tools landing page — shows sub-menu with Trace and Path Inspector (spec §2.8, M1 fix).
+function toolsPlannerCardHtml() {
+  return '<a href="#/tools/planner" class="tools-card"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-map-trifold"/></svg> Repeater Planner</h3><p>Line of sight between points, the best relay for a link, and where new repeaters would best join the backbone.</p></a>';
+}
+let toolsLandingGen = 0;
 registerPage('tools-landing', {
   init: function (container) {
+    var gen = ++toolsLandingGen;
     container.innerHTML =
       '<div class="tools-landing">' +
         '<h2>' + tr('Tools') + '</h2>' +
         '<div class="tools-menu">' +
           '<a href="#/tools/path-inspector" class="tools-card"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-magnifying-glass"/></svg> ' + tr('Path Inspector') + '</h3><p>' + tr('Resolve prefix paths to candidate full-pubkey routes with confidence scoring.') + '</p></a>' +
+          (window.MC_PLANNER_CFG ? toolsPlannerCardHtml() : '') +
           '<a href="#/tools/trace/" class="tools-card"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-broadcast"/></svg> ' + tr('Trace Viewer') + '</h3><p>' + tr('View detailed packet traces by hash.') + '</p></a>' +
         '</div>' +
       '</div>';
+    // Cold load: /api/config/client may not have answered yet, so the planner
+    // card is added once MeshConfigReady settles (same pattern as planner.js).
+    var ready = window.MeshConfigReady;
+    if (window.MC_PLANNER_CFG === undefined && ready && typeof ready.then === 'function') {
+      var addCard = function () {
+        if (gen !== toolsLandingGen || !window.MC_PLANNER_CFG) return;
+        var menu = container.querySelector && container.querySelector('.tools-menu');
+        if (!menu || menu.querySelector('a[href="#/tools/planner"]')) return;
+        var first = menu.firstElementChild;
+        if (first) first.insertAdjacentHTML('afterend', toolsPlannerCardHtml());
+        else menu.insertAdjacentHTML('beforeend', toolsPlannerCardHtml());
+      };
+      ready.then(addCard, function () {});
+    }
   },
-  destroy: function () {}
+  destroy: function () { toolsLandingGen++; }
 });
 
 let currentPage = null;
@@ -1206,7 +1346,7 @@ function routeTitle(page, param) {
     home: '', packets: tr('Packets'), nodes: tr('Nodes'), map: tr('Map'), live: tr('Live'),
     channels: tr('Channels'), observers: tr('Observers'), analytics: tr('Analytics'),
     'scope-audit': tr('Scope Audit'), perf: tr('Performance'), 'audio-lab': tr('Audio Lab'),
-    'tools-landing': tr('Tools'), traces: tr('Packet Trace'), 'path-inspector': tr('Path Inspector'),
+    'tools-landing': tr('Tools'), traces: tr('Packet Trace'), 'path-inspector': tr('Path Inspector'), planner: 'Repeater Planner',
     account: tr('Account'), admin: tr('Admin'), compare: tr('Observer Comparison'), 'rx-coverage': tr('RX Coverage'),
   };
   return Object.prototype.hasOwnProperty.call(names, page) ? names[page] : tr('Not Found');
@@ -1301,6 +1441,10 @@ function navigate() {
     } else if (routeParam === 'path-inspector' || (routeParam && routeParam.startsWith('path-inspector'))) {
       basePage = 'path-inspector';
       routeParam = null;
+    } else if (routeParam === 'planner' || (routeParam && routeParam.startsWith('planner'))) {
+      // Repeater planner (#/tools/planner?mode=...); state lives in the hash query.
+      basePage = 'planner';
+      routeParam = null;
     } else if (!routeParam) {
       // Default tools landing shows menu with both entries.
       basePage = 'tools-landing';
@@ -1313,7 +1457,7 @@ function navigate() {
 
   // Update nav active state
   document.querySelectorAll('.nav-link[data-route]').forEach(el => {
-    el.classList.toggle('active', el.dataset.route === basePage || (el.dataset.route === 'tools' && (basePage === 'traces' || basePage === 'path-inspector' || basePage === 'tools-landing')));
+    el.classList.toggle('active', el.dataset.route === basePage || (el.dataset.route === 'tools' && (basePage === 'traces' || basePage === 'path-inspector' || basePage === 'planner' || basePage === 'tools-landing')));
   });
   // Update "More" button to show active state if a low-priority page is selected
   var moreBtn = document.getElementById('navMoreBtn');
@@ -1366,6 +1510,9 @@ function navigate() {
     }
     // #630-7: SPA focus management — move focus to first heading or main content
     requestAnimationFrame(function() {
+      // A preview may remain open on detail routes. Check now, after any
+      // cross-page hashchange cleanup has closed it, to preserve route focus.
+      if (window.SlideOver && window.SlideOver.isOpen()) return;
       var heading = app.querySelector('h1, h2, h3, [role="heading"]');
       if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
       else { app.setAttribute('tabindex', '-1'); app.focus({ preventScroll: true }); }
@@ -1865,9 +2012,9 @@ window.addEventListener('DOMContentLoaded', () => {
     searchTimeout = setTimeout(async () => {
       try {
         const [packets, nodes, channels, reported] = await Promise.all([
-          fetch('/api/packets?limit=5&hash=' + encodeURIComponent(q)).then(r => r.json()).catch(() => ({ packets: [] })),
-          fetch('/api/nodes?search=' + encodeURIComponent(q)).then(r => r.json()).catch(() => []),
-          fetch('/api/channels').then(r => r.json()).catch(() => []),
+          CSApi.fetch('/api/packets?limit=5&hash=' + encodeURIComponent(q)).then(r => r.json()).catch(() => ({ packets: [] })),
+          CSApi.fetch('/api/nodes?search=' + encodeURIComponent(q)).then(r => r.json()).catch(() => []),
+          CSApi.fetch('/api/channels').then(r => r.json()).catch(() => []),
           // Repeaters known only from their reported name are not in /api/nodes.
           window.ReportedNodes ? window.ReportedNodes.load() : Promise.resolve({ nodes: [] })
         ]);
@@ -1962,7 +2109,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // --- Theme Customization ---
   // Fetch theme config and apply via customizer v2 pipeline
-  fetch('/api/config/theme', { cache: 'no-store' }).then(r => r.json()).then(cfg => {
+  CSApi.fetch('/api/config/theme', { cache: 'no-store' }).then(r => r.json()).then(cfg => {
     // Normalize timestamp defaults
     cfg = cfg || {};
     if (!cfg.timestamps) cfg.timestamps = {};
@@ -1995,6 +2142,10 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   if (window.I18n && window.I18n.ready) window.I18n.ready.then(startRouting);
   else startRouting();
+
+  // Cosmetic and last: a WebGL probe of a few ms that picks a cheaper look
+  // on browsers without a GPU (see markSoftwareRendering).
+  scheduleSoftwareRenderProbe(window, document);
 });
 
 /**
