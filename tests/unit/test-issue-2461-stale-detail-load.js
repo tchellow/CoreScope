@@ -18,6 +18,9 @@ const path = require('path');
 const assert = require('assert');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { loadApiBase } = require('./api-base-sandbox');
+// English pass-through for the i18n helpers (public/i18n.js) the page code calls.
+const trEn = (s, p) => (p ? s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s);
+const trnEn = (n, one, other, p) => trEn(n === 1 ? one : other, Object.assign({ count: n }, p));
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -91,7 +94,7 @@ function makeApi() {
 
 function makeSandbox() {
   const ctx = {
-    console, JSON, Date, Math, Object, Array, String, Number, Boolean, Promise, Set, Map, Error,
+    tr: trEn, trn: trnEn, console, JSON, Date, Math, Object, Array, String, Number, Boolean, Promise, Set, Map, Error,
     encodeURIComponent, URLSearchParams,
     setTimeout() {}, clearTimeout() {}, requestAnimationFrame() {},
     location: { hash: '#/' },

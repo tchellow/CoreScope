@@ -17,6 +17,9 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const ROOT = path.resolve(__dirname, '..', '..');
+// English pass-through for the i18n helpers (public/i18n.js) the page code calls.
+const trEn = (s, p) => (p ? s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s);
+const trnEn = (n, one, other, p) => trEn(n === 1 ? one : other, Object.assign({ count: n }, p));
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -95,7 +98,7 @@ const DESC = { url: 'https://sat.example/{z}/{x}/{y}', maxZoom: 19, invertFilter
   };
   function runSubpath(builder) {
     const { L, log, pane } = makeL();
-    const ctx = { L, _log: log, esc: String, statusGreen: () => 'g', statusRed: () => 'r', statusYellow: () => 'y',
+    const ctx = { tr: trEn, trn: trnEn, L, _log: log, esc: String, statusGreen: () => 'g', statusRed: () => 'r', statusYellow: () => 'y',
       formatDistance: String, getTileUrl: () => 'https://fallback/{z}/{x}/{y}', window: {}, Math, Array, Date, Object };
     ctx.window = ctx;
     if (builder) withBuilder(ctx, DESC);
@@ -138,7 +141,7 @@ const DESC = { url: 'https://sat.example/{z}/{x}/{y}', maxZoom: 19, invertFilter
       querySelector: () => null, querySelectorAll: () => [], scrollIntoView() {},
     };
     const ctx = {
-      L, _log: log, Promise, Date, Math, Object, Array, String, JSON, encodeURIComponent,
+      tr: trEn, trn: trnEn, L, _log: log, Promise, Date, Math, Object, Array, String, JSON, encodeURIComponent,
       setTimeout: () => 0, CLIENT_TTL: {}, _healthGen: 0,
       api: async () => ({ node: { lat: 10, lon: 20, name: 'n', role: 'repeater' }, stats: {}, recentPackets: [], observers: [] }),
       isMyNode: () => true, getHealthStatus: () => 'healthy', timeAgo: () => 'now', truncate: String, snrQuality: () => ({ label: 'n/a', color: 'var(--text-muted)' }),
@@ -174,7 +177,7 @@ const DESC = { url: 'https://sat.example/{z}/{x}/{y}', maxZoom: 19, invertFilter
   const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   function selectorHtml(reg) {
     const win = { MC_TILE_PROVIDERS: reg };
-    const ctx = { window: win, esc, escAttr };
+    const ctx = { tr: trEn, trn: trnEn, window: win, esc, escAttr };
     vm.createContext(ctx);
     return vm.runInContext(selSrc + '; _renderTileProviderSelector();', ctx);
   }

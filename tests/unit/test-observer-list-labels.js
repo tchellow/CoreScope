@@ -25,7 +25,7 @@ test('list side pane says "Known for" for the first-seen age', () => {
 });
 
 test('detail Uptime card says it is the device uptime from its status', () => {
-  assert.ok(/title="Device uptime from its last status message">Uptime</.test(detail));
+  assert.ok(/title="(?:Device uptime from its last status message|\$\{tr\('Device uptime from its last status message'\)\})">(?:Uptime|\$\{tr\('Uptime'\)\})</.test(detail));
 });
 
 test('last_seen is labelled "Last Message" (any message advances it)', () => {

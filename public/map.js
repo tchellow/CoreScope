@@ -614,7 +614,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
           </fieldset>
           <fieldset class="mc-section">
             <legend class="mc-label">${tr('Filters')}</legend>
-            <label for="mcForeignOnly" title="${FOREIGN_ADVERT_DESCRIPTION}"><input type="checkbox" id="mcForeignOnly"> Only nodes with a past foreign advert</label>
+            <label for="mcForeignOnly" title="${foreignAdvertDescription()}"><input type="checkbox" id="mcForeignOnly"> ${tr('Only nodes with a past foreign advert')}</label>
             <label for="mcNeighbors"><input type="checkbox" id="mcNeighbors"> ${tr('Show direct neighbors')}</label>
             <div id="mcNeighborRef" style="display:none;font-size:11px;color:var(--text-muted);margin-top:2px;padding-left:20px;">${tr('Ref:')} <span id="mcNeighborRefName">—</span></div>
             <div id="mcNeighborHint" style="display:none;font-size:11px;color:var(--text-muted);margin-top:2px;padding-left:20px;">${tr('Click a node marker to set the reference node')}</div>
