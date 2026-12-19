@@ -17,7 +17,10 @@ function t(name, fn) {
 }
 
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ctx = { window: {}, registerPage: () => {}, escapeHtml, Date, Math, Number, String, isNaN, console };
+const fmt = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
+const tr = (s, p) => fmt(s, p);
+const trn = (n, one, other, p) => fmt(n === 1 ? one : other, Object.assign({ count: n }, p));
+const ctx = { window: {}, registerPage: () => {}, escapeHtml, tr, trn, Date, Math, Number, String, isNaN, console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(REPO_ROOT, 'public', 'node-analytics.js'), 'utf8'), ctx);
 const HB = ctx.window.NodeAnalyticsHeardBy;

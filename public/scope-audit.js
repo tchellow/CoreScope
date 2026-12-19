@@ -196,14 +196,14 @@
       var hits = evidence[n] || 0;
       if (unknown[n] && !missing[n]) {
         var why = hits === 1
-          ? n + ': declared, and exactly one forwarded packet derives to it. That is one match in 65536 by chance alone, so it is not treated as evidence. '
-          : n + ': declared. ';
+          ? tr('{region}: declared, and exactly one forwarded packet derives to it. That is one match in 65536 by chance alone, so it is not treated as evidence.', { region: n }) + ' '
+          : tr('{region}: declared.', { region: n }) + ' ';
         // The visible "no data" suffix carries the state without hover and
         // without relying on the chip's border, which barely differs from the
         // unobserved chip's in the light theme.
         return '<span class="sa-chip sa-chip-noevidence" title="' + escapeHtml(why +
-          'No evidence either way in this window: fewer than ' + MIN_EVIDENCE_PACKETS + ' transmissions carried this region, or fewer than ' + MIN_EVIDENCE_PACKETS + ' packets were credited to this repeater.') + '">' +
-          escapeHtml(n) + ' <span class="sa-chip-why">no data</span></span>';
+          tr('No evidence either way in this window: fewer than {min} transmissions carried this region, or fewer than {min} packets were credited to this repeater.', { min: MIN_EVIDENCE_PACKETS })) + '">' +
+          escapeHtml(n) + ' <span class="sa-chip-why">' + tr('no data') + '</span></span>';
       }
       var observed = !missing[n];
       // A green chip with evidence was established by verifying the repeater's
@@ -376,14 +376,14 @@
   // misses anything, so it gets a neutral badge instead of "agrees".
   function statusHtml(row) {
     var issues = [];
-    if (row.notObserved.length) issues.push('<span class="ns-decl ns-decl-quiet" title="Declared flood-allowed but not observed forwarding it this window, although both the region and this repeater had traffic in the window.">' + row.notObserved.length + ' not observed</span>');
-    if (row.wildcardContradiction) issues.push('<span class="ns-decl ns-decl-warn" title="Observed forwarding plain (unscoped) floods, but the declared list omits the &#39;*&#39; wildcard that would allow that.">' + tr('wildcard contradiction') + '</span>');
-    if (row.undeclaredObserved.length) issues.push('<span class="ns-decl ns-decl-unknown" title="' + tr('Observed forwarding scopes absent from the declared list.') + '">' + row.undeclaredObserved.length + ' undeclared</span>');
+    if (row.notObserved.length) issues.push('<span class="ns-decl ns-decl-quiet" title="' + tr('Declared flood-allowed but not observed forwarding it this window, although both the region and this repeater had traffic in the window.') + '">' + tr('{count} not observed', { count: row.notObserved.length }) + '</span>');
+    if (row.wildcardContradiction) issues.push('<span class="ns-decl ns-decl-warn" title="' + escapeHtml(tr('Observed forwarding plain (unscoped) floods, but the declared list omits the \'*\' wildcard that would allow that.')) + '">' + tr('wildcard contradiction') + '</span>');
+    if (row.undeclaredObserved.length) issues.push('<span class="ns-decl ns-decl-unknown" title="' + tr('Observed forwarding scopes absent from the declared list.') + '">' + tr('{count} undeclared', { count: row.undeclaredObserved.length }) + '</span>');
     if (issues.length) return issues.join(' ');
     if (typeof row.attributedPackets === 'number' && row.attributedPackets < MIN_EVIDENCE_PACKETS) {
-      return '<span class="ns-decl ns-decl-unknown" title="Fewer than ' + MIN_EVIDENCE_PACKETS + ' packets in this window could be credited to this repeater, so nothing can be said about its declared regions either way.">no evidence</span>';
+      return '<span class="ns-decl ns-decl-unknown" title="' + tr('Fewer than {min} packets in this window could be credited to this repeater, so nothing can be said about its declared regions either way.', { min: MIN_EVIDENCE_PACKETS }) + '">' + tr('no evidence') + '</span>';
     }
-    return '<span class="ns-decl ns-decl-yes" title="Every declared region with evidence in this window was observed forwarding, and nothing undeclared was observed.">' + tr('agrees') + '</span>';
+    return '<span class="ns-decl ns-decl-yes" title="' + tr('Every declared region with evidence in this window was observed forwarding, and nothing undeclared was observed.') + '">' + tr('agrees') + '</span>';
   }
 
   function rowHtml(row) {

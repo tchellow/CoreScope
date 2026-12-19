@@ -333,7 +333,7 @@ test('BYOP: other packets keep the Path title', () => {
   const html = ctx._packetsTestAPI.renderDecodedPacket({
     header: { routeType: 1, payloadType: 5, payloadVersion: 0 }, path: { hops: ['AA'], hashSize: 1, hashCount: 1 }, payload: { type: 'GRP_TXT' },
   }, '15');
-  assert.ok(html.includes('Path (1 hops)') && !html.includes('Transport Codes'), html);
+  assert.ok(/Path \(1 hops?\)/.test(html) && !html.includes('Transport Codes'), html);
 });
 
 console.log('\n=== packet detail: the observation\'s own route type ===');

@@ -142,7 +142,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         </div>
         <div class="trace-stat">
           <div class="trace-stat-value">${traceData.length >= 2 ? formatReceiveSpread(spreadMs) : '—'}</div>
-          <div class="trace-stat-label" title="First to last receive time, whole seconds, from each observer's clock or the ingest time">Receive Spread</div>
+          <div class="trace-stat-label" title="${tr('First to last receive time, whole seconds, from each observer\'s clock or the ingest time')}">${tr('Receive Spread')}</div>
         </div>
         <div class="trace-stat">
           <div class="trace-stat-value"><span class="badge badge-${typeClass}">${typeName}</span></div>

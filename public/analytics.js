@@ -196,7 +196,7 @@
             <button class="tab-btn" data-tab="repeater-metrics">${tr('Repeater Metrics')}</button>
             <button class="tab-btn" data-tab="distance">${tr('Distance')}</button>
             <button class="tab-btn" data-tab="neighbor-graph">${tr('Neighbor Graph')}</button>
-            <button class="tab-btn" data-tab="neighbor-rank">Neighbor Rank</button>
+            <button class="tab-btn" data-tab="neighbor-rank">${tr('Neighbor Rank')}</button>
             <button class="tab-btn" data-tab="rf-health">${tr('RF Health')}</button>
             <button class="tab-btn" data-tab="clock-health">${tr('Clock Health')}</button>
             <!-- #1085 — Roles tab folded in from former /#/roles standalone page.
@@ -478,13 +478,13 @@
         </div>
         <div class="stat-card">
           <div class="stat-value">${topo.uniqueNodes}</div>
-          <div class="stat-label">Nodes, 7 days</div>
-          <div class="stat-detail">whole network</div>
+          <div class="stat-label">${tr('Nodes, 7 days')}</div>
+          <div class="stat-detail">${tr('whole network')}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${sf(rf.snr.avg, 1)} dB</div>
-          <div class="stat-label">Avg Receive SNR</div>
-          <div class="stat-detail">${sf(rf.snr.min, 1)} to ${sf(rf.snr.max, 1)}</div>
+          <div class="stat-label">${tr('Avg Receive SNR')}</div>
+          <div class="stat-detail">${tr('{min} to {max}', { min: sf(rf.snr.min, 1), max: sf(rf.snr.max, 1) })}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${sf(rf.rssi.avg, 0)} dBm</div>
@@ -687,7 +687,7 @@
     const rssiHist = histogram(rf.rssiValues, 20, accentColor());
 
     el.innerHTML = `
-      <p class="text-muted rf-scope-note">Observer reception: every value is an observer receiving the last transmitter of a packet (last hop → observer). It is not the signal of the node that sent the packet.</p>
+      <p class="text-muted rf-scope-note">${tr('Observer reception: every value is an observer receiving the last transmitter of a packet (last hop → observer). It is not the signal of the node that sent the packet.')}</p>
       <div class="analytics-row">
         <div class="analytics-card flex-1">
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-cell-signal-high"/></svg> ${tr('SNR Distribution')}</h3>
@@ -718,7 +718,7 @@
       <div class="analytics-row">
         <div class="analytics-card flex-1">
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-target"/></svg> ${tr('SNR vs RSSI Scatter')}</h3>
-          <p class="text-muted">Each dot = one observation. Cluster position reveals link quality.</p>
+          <p class="text-muted">${tr('Each dot = one observation. Cluster position reveals link quality.')}</p>
           ${renderScatter(rf.scatterData)}
         </div>
       </div>
@@ -804,7 +804,7 @@
 
   function renderSNRByType(snrByType) {
     if (!snrByType.length) return '<div class="text-muted">' + tr('No data') + '</div>';
-    let html = '<table class="analytics-table"><thead><tr><th scope="col">' + tr('Type') + '</th><th scope="col">Receptions</th><th scope="col">' + tr('Avg SNR') + '</th><th scope="col">' + tr('Min') + '</th><th scope="col">' + tr('Max') + '</th><th scope="col">' + tr('Distribution') + '</th></tr></thead><tbody>';
+    let html = '<table class="analytics-table"><thead><tr><th scope="col">' + tr('Type') + '</th><th scope="col">' + tr('Receptions') + '</th><th scope="col">' + tr('Avg SNR') + '</th><th scope="col">' + tr('Min') + '</th><th scope="col">' + tr('Max') + '</th><th scope="col">' + tr('Distribution') + '</th></tr></thead><tbody>';
     snrByType.forEach(t => {
       const barPct = Math.max(((t.avg - (-12)) / 27) * 100, 2);
       const color = t.avg > 6 ? statusGreen() : t.avg > 0 ? statusYellow() : statusRed();
@@ -862,7 +862,7 @@
           <p class="text-muted">${tr('Number of repeater hops per packet')}</p>
           ${barChart(topo.hopDistribution.map(h=>h.count), topo.hopDistribution.map(h=>h.hops), ['#3b82f6'])}
           <div class="rf-stats">
-            <span>${tr('Avg:')} <strong>${sf(topo.avgHops, 1)} hops</strong></span>
+            <span>${tr('Avg:')} <strong>${tr('{value} hops', { value: sf(topo.avgHops, 1) })}</strong></span>
             <span>${tr('Median:')} <strong>${topo.medianHops}</strong></span>
             <span>${tr('Max:')} <strong>${topo.maxHops}</strong></span>
             <span>1 hop: <strong>${topo.hopDistribution.find(h => h.hops === 1)?.count || 0}</strong></span>
@@ -2008,17 +2008,17 @@
     const spaceLabel = spaceSize >= 1e6 ? (spaceSize / 1e6).toFixed(1) + 'M' : spaceSize.toLocaleString();
     return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <div class="analytics-stat-card" style="flex:1;min-width:110px">
-        <div class="analytics-stat-label">Nodes (all roles)</div>
+        <div class="analytics-stat-label">${tr('Nodes (all roles)')}</div>
         <div class="analytics-stat-value">${totalNodes.toLocaleString()}</div>
       </div>
       <div class="analytics-stat-card" style="flex:1;min-width:110px">
-        <div class="analytics-stat-label">Repeaters on ${sizeLabel} ID</div>
+        <div class="analytics-stat-label">${tr('Repeaters on {size} ID', { size: sizeLabel })}</div>
         <div class="analytics-stat-value">${usingCount.toLocaleString()}</div>
       </div>
       <div class="analytics-stat-card" style="flex:1;min-width:110px">
         <div class="analytics-stat-label">${tr('Prefix space used')}</div>
         <div class="analytics-stat-value" style="font-size:16px">${pctStr}%</div>
-        <div style="font-size:10px;color:var(--text-muted);margin-top:2px">${usedCount.toLocaleString()} of ${spaceLabel} prefixes</div>
+        <div style="font-size:10px;color:var(--text-muted);margin-top:2px">${tr('{used} of {space} prefixes', { used: usedCount.toLocaleString(), space: spaceLabel })}</div>
       </div>
       <div class="analytics-stat-card" style="flex:1;min-width:110px;border-color:${collisionCount > 0 ? 'var(--status-red)' : 'var(--border)'}${collisionCount > 0 ? ';cursor:pointer' : ''}" ${collisionCount > 0 ? 'onclick="document.getElementById(\'collisionRiskSection\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'})"' : ''} ${collisionCount > 0 ? 'title="' + tr('Click to see collision details') + '"' : ''}>
         <div class="analytics-stat-label">${tr('Prefix collisions')}</div>
@@ -2033,7 +2033,7 @@
     const cells = Object.values(oneByteCells || {});
     const taken = cells.filter(v => v.length > 0).length;
     const shared = cells.filter(v => v.length > 1).length;
-    return `<p class="text-muted" style="margin:0 0 8px;font-size:0.8em">The grid also places every 2- and 3-byte repeater on its first byte, because a 1-byte path hop matches on that byte: ${taken} of 256 cells taken, ${shared} shared by 2 or more nodes. The cards and the Collision Risk table count only repeaters configured for 1-byte.</p>`;
+    return `<p class="text-muted" style="margin:0 0 8px;font-size:0.8em">${tr('The grid also places every 2- and 3-byte repeater on its first byte, because a 1-byte path hop matches on that byte: {taken} of 256 cells taken, {shared} shared by 2 or more nodes. The cards and the Collision Risk table count only repeaters configured for 1-byte.', { taken: taken, shared: shared })}</p>`;
   }
 
   function hashMatrixGridHtml(nibbles, cellSize, headerSize, cellDataFn) {
@@ -2138,8 +2138,8 @@
     // 3-byte: show a summary panel instead of a matrix
     if (bytes === 3) {
       el.innerHTML = hashStatCardsHtml(totalNodes, stats.nodes_for_byte || 0, '3-byte', 16777216, stats.unique_prefixes || 0, stats.collision_count || 0) +
-        `<p class="text-muted" style="margin:0;font-size:0.8em">${tr('The 3-byte prefix space (16.7M values) is too large to visualize as a grid.')}${(stats.collision_count || 0) > 0 ? ' See collision details below.' : ''}</p>` +
-        `<p class="text-muted" style="margin:8px 0 0;font-size:0.8em">ℹ️ This tab only counts collisions among repeaters configured for this hash size. The <a href="#/analytics?tab=prefix-tool" style="color:var(--link-color)">${tr('Prefix Tool')}</a> checks all repeaters regardless of configured hash size.</p>`;
+        `<p class="text-muted" style="margin:0;font-size:0.8em">${tr('The 3-byte prefix space (16.7M values) is too large to visualize as a grid.')}${(stats.collision_count || 0) > 0 ? ' ' + tr('See collision details below.') : ''}</p>` +
+        `<p class="text-muted" style="margin:8px 0 0;font-size:0.8em">ℹ️ ${tr('This tab only counts collisions among repeaters configured for this hash size. The {link} checks all repeaters regardless of configured hash size.', { link: '<a href="#/analytics?tab=prefix-tool" style="color:var(--link-color)">' + tr('Prefix Tool') + '</a>' })}</p>`;
       return;
     }
 
@@ -2265,7 +2265,7 @@
     el.innerHTML = `<table class="analytics-table">
       <thead><tr>
         <th scope="col">${tr('Prefix')}</th>
-        ${showAppearances ? '<th scope="col">Nodes</th>' : ''}
+        ${showAppearances ? '<th scope="col">' + tr('Nodes') + '</th>' : ''}
         <th scope="col">${tr('Max Distance')}</th>
         <th scope="col">${tr('Assessment')}</th>
         <th scope="col">${tr('Colliding Nodes')}</th>
@@ -2276,10 +2276,10 @@
           badge = `<span class="badge" style="background:var(--status-green);color:#fff" title="${tr('All nodes within {distance} — likely true collision, same RF neighborhood', { distance: t50 })}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-buildings"/></svg> ${tr('Local')}</span>`;
           tooltip = tr('Nodes close enough for direct RF — probably genuine prefix collision');
         } else if (c.classification === 'regional') {
-          badge = `<span class="badge" style="background:var(--status-yellow);color:#fff" title="Nodes ${t50}–${t200} apart — edge of LoRa range, could be atmospheric"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-lightning"/></svg> ${tr('Regional')}</span>`;
-          tooltip = 'At edge of LoRa range: could indicate atmospheric ducting or hilltop-to-hilltop links';
+          badge = `<span class="badge" style="background:var(--status-yellow);color:#fff" title="${tr('Nodes {min}–{max} apart — edge of LoRa range, could be atmospheric', { min: t50, max: t200 })}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-lightning"/></svg> ${tr('Regional')}</span>`;
+          tooltip = tr('At edge of LoRa range: could indicate atmospheric ducting or hilltop-to-hilltop links');
         } else if (c.classification === 'distant') {
-          badge = `<span class="badge" style="background:var(--status-red);color:#fff" title="Nodes >${t200} apart, beyond typical LoRa range"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-globe"/></svg> ${tr('Distant')}</span>`;
+          badge = `<span class="badge" style="background:var(--status-red);color:#fff" title="${tr('Nodes >{distance} apart, beyond typical LoRa range', { distance: t200 })}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-globe"/></svg> ${tr('Distant')}</span>`;
           tooltip = tr('Beyond typical LoRa range — likely internet bridging, MQTT gateway, or separate mesh networks sharing prefix');
         } else {
           badge = '<span class="badge" style="background:#6b7280;color:#fff"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-question"/></svg> ' + tr('Unknown') + '</span>';
@@ -2302,9 +2302,9 @@
       }).join('')}</tbody>
     </table>
     <div class="text-muted" style="padding:8px;font-size:0.8em">
-      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-buildings"/></svg> ${tr('Local')}</strong> &lt;${t50}: true prefix collision, same mesh area &nbsp;
-      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-lightning"/></svg> ${tr('Regional')}</strong> ${t50}–${t200}: edge of LoRa range, possible atmospheric propagation &nbsp;
-      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-globe"/></svg> ${tr('Distant')}</strong> &gt;${t200}: beyond LoRa range: internet bridge, MQTT gateway, or separate networks
+      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-buildings"/></svg> ${tr('Local')}</strong> &lt;${t50}: ${tr('true prefix collision, same mesh area')} &nbsp;
+      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-lightning"/></svg> ${tr('Regional')}</strong> ${t50}–${t200}: ${tr('edge of LoRa range, possible atmospheric propagation')} &nbsp;
+      <strong><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-globe"/></svg> ${tr('Distant')}</strong> &gt;${t200}: ${tr('beyond LoRa range: internet bridge, MQTT gateway, or separate networks')}
     </div>`;
   }
   function subpathFilters() {
@@ -2362,12 +2362,12 @@
           ? data.subpaths.filter(s => !(s.rawHops || []).some(h => String(h || '').length === 2))
           : data.subpaths;
         if (!subpaths.length) {
-          return `<h4>${title}</h4><div class="text-muted">No data (all matching routes filtered: 1-byte hide toggle, adjust in customizer)</div>`;
+          return `<h4>${title}</h4><div class="text-muted">${tr('No data (all matching routes filtered: 1-byte hide toggle, adjust in customizer)')}</div>`;
         }
         const maxCount = subpaths[0]?.count || 1;
-        const _filterNote = filters.hideShort ? ` · showing ${subpaths.length} of ${data.subpaths.length} (1-byte filtered)` : '';
+        const _filterNote = filters.hideShort ? ' · ' + tr('showing {shown} of {total} (1-byte filtered)', { shown: subpaths.length, total: data.subpaths.length }) : '';
         return `<h4>${title}</h4>
-          <p class="text-muted" style="margin:4px 0 8px">From ${data.totalPaths.toLocaleString()} paths with 2+ hops, all certain${_filterNote}</p>
+          <p class="text-muted" style="margin:4px 0 8px">${tr('From {count} paths with 2+ hops, all certain', { count: data.totalPaths.toLocaleString() })}${_filterNote}</p>
           <table class="analytics-table"><thead><tr>
             <th scope="col">#</th><th scope="col">${tr('Route')}</th><th scope="col">${tr('Occurrences')}</th><th scope="col">${tr('% of paths')}</th><th scope="col">${tr('Frequency')}</th>
           </tr></thead><tbody>
@@ -2389,7 +2389,7 @@
       }
 
       const uncertain = d2.uncertainPaths || 0;
-      const certaintyNote = `A route counts only from flood packets whose whole path is certain: every hop prefix fits one known relay. ${uncertain.toLocaleString()} paths with an uncertain hop are left out.`;
+      const certaintyNote = tr('A route counts only from flood packets whose whole path is certain: every hop prefix fits one known relay. {count} paths with an uncertain hop are left out.', { count: uncertain.toLocaleString() });
       el.innerHTML = `
         <div class="subpath-layout">
           <div class="subpath-list" id="subpathList">
@@ -2434,7 +2434,7 @@
       });
     } catch (e) {
       if (gen !== _subpathGen) return;
-      el.innerHTML = `<div id="subpathListError" class="text-muted">Error loading subpath data: ${e.message}</div>`;
+      el.innerHTML = `<div id="subpathListError" class="text-muted">${tr('Error loading subpath data: {message}', { message: esc(e.message) })}</div>`;
     }
   }
 
@@ -2453,7 +2453,7 @@
       renderSubpathDetail(panel, data);
     } catch (e) {
       if (gen !== _subpathGen) return;
-      panel.innerHTML = `<div class="text-muted">Error: ${e.message}</div>`;
+      panel.innerHTML = `<div class="text-muted">${tr('Error: {message}', { message: esc(e.message) })}</div>`;
     }
   }
 
@@ -2464,7 +2464,7 @@
     const s = signal || {};
     if (s.avgSnr == null) return '<div class="text-muted">' + tr('No signal data') + '</div>';
     const rssi = s.avgRssi != null ? Number(s.avgRssi).toFixed(0) + ' dBm' : '—';
-    return `<div>${tr('Avg SNR:')} <strong>${Number(s.avgSnr).toFixed(1)} dB</strong> (${s.samples} samples) · Avg RSSI: <strong>${rssi}</strong></div>`;
+    return `<div>${tr('Avg SNR:')} <strong>${Number(s.avgSnr).toFixed(1)} dB</strong> (${trn(s.samples, '{count} sample', '{count} samples')}) · ${tr('Avg RSSI:')} <strong>${rssi}</strong></div>`;
   }
 
   function renderSubpathDetail(panel, data) {
@@ -2478,7 +2478,7 @@
         <h4>${data.nodes.map(n => esc(n.name)).join(' → ')}</h4>
         <div class="subpath-meta">
           <span class="hop-prefix mono">${data.hops.join(' → ')}</span>
-          <span>${tr('{count} occurrences', { count: data.totalMatches.toLocaleString() })}</span>
+          <span>${trn(data.totalMatches, '{count} occurrence', '{count} occurrences', { count: data.totalMatches.toLocaleString() })}</span>
         </div>
 
         ${nodesWithLoc.length >= 2 ? `<div class="subpath-section">
@@ -2646,8 +2646,8 @@
             </div>
             <div class="analytics-stat-card" style="flex:1;min-width:120px;padding:16px;border-radius:8px">
               <div style="font-size:28px;font-weight:700">${foreignNodes}</div>
-              <div class="stat-label">Nodes with a past foreign advert</div>
-              <div class="stat-detail"><a class="analytics-link" href="#/map?${esc(mapQuery.toString())}">Map flagged nodes with a location</a></div>
+              <div class="stat-label">${tr('Nodes with a past foreign advert')}</div>
+              <div class="stat-detail"><a class="analytics-link" href="#/map?${esc(mapQuery.toString())}">${tr('Map flagged nodes with a location')}</a></div>
             </div>
           </div>
 
@@ -2661,7 +2661,7 @@
 
           ${myKeys.size ? `<h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-star-fill"/></svg> ${tr('My Claimed Nodes')}</h3>
           <table class="analytics-table" style="margin-bottom:24px">
-            <thead><tr><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Packets')}</th><th scope="col">Direct SNR</th><th scope="col">${tr('Observers')}</th><th scope="col">${tr('Last Heard')}</th></tr></thead>
+            <thead><tr><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Packets')}</th><th scope="col">${tr('Direct SNR')}</th><th scope="col">${tr('Observers')}</th><th scope="col">${tr('Last Heard')}</th></tr></thead>
             <tbody>
               ${enriched.filter(n => myKeys.has(n.public_key)).map(n => {
                 const s = n.health.stats;
@@ -2679,7 +2679,7 @@
 
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-trophy"/></svg> ${tr('Most Active Nodes')}</h3>
           <table class="analytics-table" style="margin-bottom:24px">
-            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Total Packets')}</th><th scope="col">Packets Today (UTC)</th><th scope="col">${tr('Analytics')}</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Total Packets')}</th><th scope="col">${tr('Packets Today (UTC)')}</th><th scope="col">${tr('Analytics')}</th></tr></thead>
             <tbody>
               ${byPackets.slice(0, 15).map((n, i) => `<tr>
                 <td>${i + 1}</td>
@@ -2693,9 +2693,9 @@
           </table>
 
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-cell-signal-high"/></svg> ${tr('Best Signal Quality')}</h3>
-          <p class="text-muted">Direct reception only: observers that heard the node's own transmission. Nodes only heard through a repeater are not ranked.</p>
+          <p class="text-muted">${tr('Direct reception only: observers that heard the node\'s own transmission. Nodes only heard through a repeater are not ranked.')}</p>
           <table class="analytics-table" style="margin-bottom:24px">
-            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">Direct SNR</th><th scope="col">${tr('Observers')}</th><th scope="col">${tr('Analytics')}</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Direct SNR')}</th><th scope="col">${tr('Observers')}</th><th scope="col">${tr('Analytics')}</th></tr></thead>
             <tbody>
               ${bySnr.slice(0, 15).map((n, i) => `<tr>
                 <td>${i + 1}</td>
@@ -2704,13 +2704,13 @@
                 <td>${directSnrCell(n.health.stats.avgSnr)}</td>
                 <td>${n.health.observers?.length || 0}</td>
                 <td><a href="#/nodes/${encodeURIComponent(n.public_key)}/analytics" class="analytics-link" aria-label="${tr('Per-node analytics')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-chart-bar"/></svg></a></td>
-              </tr>`).join('') || '<tr><td colspan="6" class="text-muted best-signal-empty">No node in this list was heard directly by an observer</td></tr>'}
+              </tr>`).join('') || '<tr><td colspan="6" class="text-muted best-signal-empty">' + tr('No node in this list was heard directly by an observer') + '</td></tr>'}
             </tbody>
           </table>
 
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-eye"/></svg> ${tr('Most Observed Nodes')}</h3>
           <table class="analytics-table" style="margin-bottom:24px">
-            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Observers')}</th><th scope="col">Direct SNR</th><th scope="col">${tr('Analytics')}</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Observers')}</th><th scope="col">${tr('Direct SNR')}</th><th scope="col">${tr('Analytics')}</th></tr></thead>
             <tbody>
               ${byObservers.slice(0, 15).map((n, i) => `<tr>
                 <td>${i + 1}</td>
@@ -2725,7 +2725,7 @@
 
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-clock"/></svg> ${tr('Recently Active')}</h3>
           <table class="analytics-table" style="margin-bottom:24px">
-            <thead><tr><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Last Heard')}</th><th scope="col">Packets Today (UTC)</th><th scope="col">${tr('Analytics')}</th></tr></thead>
+            <thead><tr><th scope="col">${tr('Node')}</th><th scope="col">${tr('Role')}</th><th scope="col">${tr('Last Heard')}</th><th scope="col">${tr('Packets Today (UTC)')}</th><th scope="col">${tr('Analytics')}</th></tr></thead>
             <tbody>
               ${byRecent.slice(0, 15).map(n => `<tr>
                 <td>${nodeLink(n)}${claimedBadge(n)}</td>
@@ -3204,7 +3204,7 @@
   function distOverTimeNote(hours) {
     const avgs = hours.map(h => h.avg);
     const utc = h => h.hour.slice(0, 13).replace('T', ' ') + ':00';
-    return `Hourly average, between ${formatDistance(Math.min(...avgs))} and ${formatDistance(Math.max(...avgs))}, from ${utc(hours[0])} to ${utc(hours[hours.length - 1])} UTC.`;
+    return tr('Hourly average, between {min} and {max}, from {from} to {to} UTC.', { min: formatDistance(Math.min(...avgs)), max: formatDistance(Math.max(...avgs)), from: utc(hours[0]), to: utc(hours[hours.length - 1]) });
   }
 
   async function renderDistanceTab(el) {
@@ -3242,7 +3242,7 @@
         <div class="stat-card"><div class="stat-value">${formatDistance(s.avgDist)}</div><div class="stat-label">${tr('Avg Hop Distance')}</div></div>
         <div class="stat-card"><div class="stat-value">${formatDistance(s.maxDist)}</div><div class="stat-label">${tr('Max Hop Distance')}</div></div>
       </div>
-      <p class="text-muted" style="font-size:0.9em">Links between nodes that passed a flood packet on to each other, with a known position on both ends. ${(s.uncertainPaths || 0).toLocaleString()} paths are left out: a hop fits more than one relay or none, a node appears twice, or a link over ${formatDistance(100)} is seen with 1- or 2-byte prefixes only.</p>`;
+      <p class="text-muted" style="font-size:0.9em">${tr('Links between nodes that passed a flood packet on to each other, with a known position on both ends. {count} paths are left out: a hop fits more than one relay or none, a node appears twice, or a link over {distance} is seen with 1- or 2-byte prefixes only.', { count: (s.uncertainPaths || 0).toLocaleString(), distance: formatDistance(100) })}</p>`;
 
       // Category stats
       const cats = data.catStats;
@@ -3259,7 +3259,7 @@
         const buckets = data.distHistogram.bins.map(b => b.count);
         const perUnit = distUnitLabel === 'mi' ? 1.60934 : 1;
         const labels = data.distHistogram.bins.map(b => (b.x / perUnit).toFixed(1));
-        html += `<div class="analytics-section"><h3>Hop Distance Distribution (${distUnitLabel})</h3>${barChart(buckets, labels, statusGreen())}</div>`;
+        html += `<div class="analytics-section"><h3>${tr('Hop Distance Distribution')} (${distUnitLabel})</h3>${barChart(buckets, labels, statusGreen())}</div>`;
       }
 
       // Distance over time
@@ -3268,7 +3268,7 @@
       }
 
       // Top hops leaderboard
-      html += `<div class="analytics-section"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-trophy"/></svg> ${tr('Top 20 Longest Hops')}</h3><table class="data-table"><thead><tr><th scope="col">#</th><th scope="col">${tr('From')}</th><th scope="col">${tr('To')}</th><th scope="col">Distance (${distUnitLabel})</th><th scope="col">${tr('Type')}</th><th scope="col">${tr('Packets')}</th><th scope="col">${tr('Packet')}</th><th scope="col" class="col-action"></th></tr></thead><tbody>`;
+      html += `<div class="analytics-section"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-trophy"/></svg> ${tr('Top 20 Longest Hops')}</h3><table class="data-table"><thead><tr><th scope="col">#</th><th scope="col">${tr('From')}</th><th scope="col">${tr('To')}</th><th scope="col">${tr('Distance ({unit})', { unit: distUnitLabel })}</th><th scope="col">${tr('Type')}</th><th scope="col">${tr('Packets')}</th><th scope="col">${tr('Packet')}</th><th scope="col" class="col-action"></th></tr></thead><tbody>`;
       const top20 = data.topHops.slice(0, 20);
       top20.forEach((h, i) => {
         const fromLink = h.fromPk ? `<a href="#/nodes/${encodeURIComponent(h.fromPk)}" class="analytics-link">${esc(h.fromName)}</a>` : esc(h.fromName || '?');
@@ -3276,7 +3276,7 @@
         const obs = h.obsCount != null ? h.obsCount : 1;
         const pktLink = h.hash ? `<a href="#/packet/${encodeURIComponent(h.hash)}" class="analytics-link mono" style="font-size:0.85em">${esc(h.hash.slice(0, 12))}…</a>` : '—';
         const mapBtn = h.fromPk && h.toPk ? `<button class="btn-icon dist-map-hop" data-from="${esc(h.fromPk)}" data-to="${esc(h.toPk)}" title="${tr('View on map')}" aria-label="${tr('View on map')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-map-trifold"/></svg></button>` : '';
-        const tsTitle = h.timestamp ? `Packet first seen: ${h.timestamp}` : '';
+        const tsTitle = h.timestamp ? tr('Packet first seen: {time}', { time: h.timestamp }) : '';
         html += `<tr title="${esc(tsTitle)}"><td>${i+1}</td><td>${fromLink}</td><td>${toLink}</td><td><strong>${formatDistance(h.dist)}</strong></td><td>${esc(h.type)}</td><td>${obs}</td><td>${pktLink}</td><td class="col-action">${mapBtn}</td></tr>`;
       });
       html += `</tbody></table></div>`;
@@ -3905,7 +3905,7 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
     const nodes = allNodes.filter(n => n.role === 'repeater');
 
     if (nodes.length === 0) {
-      el.innerHTML = `<div class="analytics-card"><p class="text-muted">No repeaters loaded for the current view.</p></div>`;
+      el.innerHTML = `<div class="analytics-card"><p class="text-muted">${tr('No repeaters loaded for the current view.')}</p></div>`;
       return;
     }
 
@@ -4102,8 +4102,8 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
             })}
           </div>
           <div style="background:var(--bg-secondary,var(--bg));border:1px solid var(--border);border-radius:6px;padding:10px 14px;margin-bottom:12px">
-            <strong>Recommendation: ${rec} prefixes</strong> — ${recDetail}
-            <span class="text-muted" style="font-size:0.8em;display:block;margin-top:4px">Hash size is set per node with the CLI command <code>set path.hash.mode</code> (firmware 1.14 or newer; <code>set path.hash.mode 1</code> for 2-byte, 2 for 3-byte); no reflash needed.</span>
+            <strong>${tr('Recommendation: {size} prefixes', { size: rec })}</strong> — ${recDetail}
+            <span class="text-muted" style="font-size:0.8em;display:block;margin-top:4px">${tr('Hash size is set per node with the CLI command {cmd} (firmware 1.14 or newer; {example} for 2-byte, 2 for 3-byte); no reflash needed.', { cmd: '<code>set path.hash.mode</code>', example: '<code>set path.hash.mode 1</code>' })}</span>
           </div>
           <div style="background:var(--bg-secondary,var(--bg));border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-size:0.85em">
             <strong>ℹ️ ${tr('About these numbers:')}</strong> ${tr('The primary count is how many repeaters are {configured} for each hash size (their advertised path hash byte length), matching the {hashStats} tab. Address conflicts (would-collide-if-used) count colliding slices among repeaters configured for the same hash size — same definition the {hashIssues} tab uses; Hash Issues lists each colliding prefix with its repeaters. The {theoretical} line shows the math fact: how many distinct slices appear when every repeater pubkey is truncated to N bytes, regardless of configured hash size.', {
@@ -4118,7 +4118,7 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
 
       <div class="analytics-card" id="ptChecker">
         <h3 style="margin-top:0">${tr('Check a Prefix')}</h3>
-        <p class="text-muted" style="margin-top:0;font-size:0.9em">Enter a 1-byte (2 hex chars), 2-byte (4 hex chars), or 3-byte (6 hex chars) prefix — or paste a full public key. Results use only loaded repeaters, subject to active region and area filters and the node loading limit.</p>
+        <p class="text-muted" style="margin-top:0;font-size:0.9em">${tr('Enter a 1-byte (2 hex chars), 2-byte (4 hex chars), or 3-byte (6 hex chars) prefix — or paste a full public key. Results use only loaded repeaters, subject to active region and area filters and the node loading limit.')}</p>
         <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
           <input id="ptPrefixInput" type="text" placeholder="${tr('e.g. {example}', { example: 'A3F1' })}" maxlength="64"
             style="font-family:var(--mono);font-size:1em;padding:6px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;min-width:180px;flex:1"
@@ -4217,7 +4217,7 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
       }
       if (isFullKey) {
         const inLoadedRepeaters = nodes.some(n => n.public_key.toUpperCase() === input);
-        html += `<p class="text-muted" style="font-size:0.85em;margin:0 0 10px">${tr('Derived prefixes:')} <code class="mono">${input.slice(0,2)}</code> / <code class="mono">${input.slice(0,4)}</code> / <code class="mono">${input.slice(0,6)}</code>${!inLoadedRepeaters ? ' — <em>this node is not present among the loaded repeaters</em>' : ''}</p>`;
+        html += `<p class="text-muted" style="font-size:0.85em;margin:0 0 10px">${tr('Derived prefixes:')} <code class="mono">${input.slice(0,2)}</code> / <code class="mono">${input.slice(0,4)}</code> / <code class="mono">${input.slice(0,6)}</code>${!inLoadedRepeaters ? ' — <em>' + tr('this node is not present among the loaded repeaters') + '</em>' : ''}</p>`;
       }
 
       tiers.forEach(({ b, prefix }) => {
@@ -4232,7 +4232,7 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
               ${severityBadge(count)}
             </div>
             ${count === 0
-              ? `<div class="text-muted" style="font-size:0.85em">${matches.length ? 'The entered key is the only match among loaded repeaters.' : 'No matches among loaded repeaters.'}</div>`
+              ? `<div class="text-muted" style="font-size:0.85em">${matches.length ? tr('The entered key is the only match among loaded repeaters.') : tr('No matches among loaded repeaters.')}</div>`
               : `<div style="font-size:0.85em;max-height:140px;overflow-y:auto">${colliders.map(nodeEntry).join('')}</div>`}
           </div>`;
       });
@@ -5173,17 +5173,17 @@ function destroy() { _subpathGen++; removeSubpathMap(); _stopRolesRefresh(); _st
     }
     var transportTotal = s.transportTotal || 0;
     var overall = s.total != null ? s.total : (s.scoped || 0) + (s.unscoped || 0);
-    var unscopedNote = pct(s.unscoped, overall) + ' of all traffic';
+    var unscopedNote = tr('{pct} of all traffic', { pct: pct(s.unscoped, overall) });
     if (s.unscopedFlood != null && s.unscopedDirect != null) {
-      unscopedNote += ' · ' + (s.unscopedTransport || 0).toLocaleString() + ' transport, ' +
-        s.unscopedFlood.toLocaleString() + ' flood, ' + s.unscopedDirect.toLocaleString() + ' direct';
+      unscopedNote += ' · ' + tr('{transport} transport, {flood} flood, {direct} direct', { transport: (s.unscopedTransport || 0).toLocaleString(),
+        flood: s.unscopedFlood.toLocaleString(), direct: s.unscopedDirect.toLocaleString() });
     }
     return [
       { label: tr('Transport Total'), value: transportTotal.toLocaleString(), note: tr('routes 0,3 (carry scope)') },
-      { label: tr('Scoped'), value: s.scoped.toLocaleString(), note: pct(s.scoped, overall) + ' of all traffic' +
-        (s.floodTotal != null && s.scopedFlood != null ? ' · ' + pct(s.scopedFlood, s.floodTotal) + ' of floods' : '') },
+      { label: tr('Scoped'), value: s.scoped.toLocaleString(), note: tr('{pct} of all traffic', { pct: pct(s.scoped, overall) }) +
+        (s.floodTotal != null && s.scopedFlood != null ? ' · ' + tr('{pct} of floods', { pct: pct(s.scopedFlood, s.floodTotal) }) : '') },
       { label: tr('Unscoped'), value: s.unscoped.toLocaleString(), note: unscopedNote },
-      { label: tr('Unknown Scope'), value: s.unknownScope.toLocaleString(), note: pct(s.unknownScope, s.scoped) + ' of scoped' },
+      { label: tr('Unknown Scope'), value: s.unknownScope.toLocaleString(), note: tr('{pct} of scoped', { pct: pct(s.unknownScope, s.scoped) }) },
     ].map(function(c) {
       return '<div class="stat-card"><div class="stat-value">' + c.value + '</div>' +
         '<div class="stat-label">' + c.label + '</div>' +

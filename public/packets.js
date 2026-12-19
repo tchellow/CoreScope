@@ -1013,7 +1013,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const isVisible = (typeof window !== 'undefined' && window.MC_isVisibleHop) ? window.MC_isVisibleHop : () => true;
     const shown = [];
     hops.forEach((h, i) => { if (isVisible(h)) shown.push(i); });
-    if (!shown.length) return '— <span class="text-muted" title="' + tr('All path hops were 1-byte and are hidden by the customizer toggle') + '">(1-byte filtered)</span>';
+    if (!shown.length) return '— <span class="text-muted" title="' + tr('All path hops were 1-byte and are hidden by the customizer toggle') + '">(' + tr('1-byte filtered') + ')</span>';
     const hopOpts = { hexMode: showHexHashes, badge: !(opts && opts.summary) };
     return shown.map(i => HopDisplay.renderHop(hops[i], entries && entries[i], hopOpts))
       .join('<span class="arrow">→</span>');
@@ -1550,7 +1550,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
   }
 
   function capNote(cap) {
-    return `from the newest ${cap.shown.toLocaleString()} of ${cap.total.toLocaleString()} packets in this selection`;
+    return tr('from the newest {shown} of {total} packets in this selection', { shown: cap.shown.toLocaleString(), total: cap.total.toLocaleString() });
   }
 
   async function loadPackets() {
@@ -1701,7 +1701,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             <option value="360"${isMobile ? ' disabled title="Disabled on mobile to prevent browser crashes"' : ''}>${tr('Last 6 hours')}</option>
             <option value="720"${isMobile ? ' disabled title="Disabled on mobile to prevent browser crashes"' : ''}>${tr('Last 12 hours')}</option>
             <option value="1440"${isMobile ? ' disabled title="Disabled on mobile to prevent browser crashes"' : ''}>${tr('Last 24 hours')}</option>
-            ${isMobile ? '' : '<option value="0">Everything loaded</option>'}
+            ${isMobile ? '' : '<option value="0">' + tr('Everything loaded') + '</option>'}
           </select>
         </div>
         <!-- Group 4: Dropdowns (observers, regions, types, channels) -->
@@ -3233,11 +3233,11 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
   function malformedBanner(decoded) {
     if (!isMalformedPayload(decoded)) return '';
-    return `<div class="malformed-banner"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> Malformed payload: ${escapeHtml(decoded.error)}. The decoder could not parse it, so the fields below are incomplete.</div>`;
+    return `<div class="malformed-banner"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> ${tr('Malformed payload: {error}. The decoder could not parse it, so the fields below are incomplete.', { error: escapeHtml(decoded.error) })}</div>`;
   }
 
   function malformedBadge(error) {
-    return `<span class="badge badge-danger" title="The payload could not be decoded: ${escapeHtml(error)}">Malformed</span>`;
+    return `<span class="badge badge-danger" title="${tr('The payload could not be decoded: {error}', { error: escapeHtml(error) })}">${tr('Malformed')}</span>`;
   }
 
   function getDetailPreview(decoded) {
@@ -3469,7 +3469,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       await renderDetail(content, data, selectedObservationId);
       if (!isMobileNow && !useSlideOver) initPanelResize();
     } catch (e) {
-      if (gen === detailGeneration) panel.innerHTML = `<div class="text-muted">Error: ${e.message}</div>`;
+      if (gen === detailGeneration) panel.innerHTML = `<div class="text-muted">${tr('Error: {message}', { message: e.message })}</div>`;
     }
   }
 
@@ -3635,7 +3635,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       const times = observations.map(o => new Date(o.timestamp).getTime()).filter(t => !isNaN(t));
       if (times.length >= 2) {
         spreadHtml = formatReceiveSpread(Math.max(...times) - Math.min(...times))
-          + ` <span style="color:var(--text-muted);font-size:0.85em">(${obsCount} obs × ${uniqueObservers} observers)</span>`;
+          + ` <span style="color:var(--text-muted);font-size:0.85em">(${tr('{obs} obs × {observers} observers', { obs: obsCount, observers: uniqueObservers })})</span>`;
       }
     }
 
@@ -3680,7 +3680,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
     const anomaly = decoded.anomaly || packetAnomaly(pkt.payload_type, shownRouteType, decoded);
     const anomalyBanner = (anomaly
-      ? `<div class="anomaly-banner" style="background:var(--warning, #f0ad4e); color:#000; padding:8px 12px; border-radius:4px; margin-bottom:8px; font-weight:600;"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> Anomaly: ${escapeHtml(anomaly)}</div>`
+      ? `<div class="anomaly-banner" style="background:var(--warning, #f0ad4e); color:#000; padding:8px 12px; border-radius:4px; margin-bottom:8px; font-weight:600;"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> ${tr('Anomaly: {anomaly}', { anomaly: escapeHtml(anomaly) })}</div>`
       : '') + malformedBanner(decoded);
 
     // Hop count display: use pathHops length (= effective observation's path_json).
@@ -3746,8 +3746,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         <dt>SNR / RSSI</dt><dd>${snr != null ? snr + ' dB' : '—'} / ${rssi != null ? rssi + ' dBm' : '—'}</dd>
         <dt>${tr('Route Type')}</dt><dd>${routeTypeName(shownRouteType)}</dd>
         ${pkt.scope_name != null && isTransportRoute(shownRouteType) ? `<dt>${tr('Scope')}</dt><dd>${pkt.scope_name !== '' ? escapeHtml(pkt.scope_name) : '<span style="color:var(--text-muted)">' + tr('unknown scope') + '</span>'}</dd>` : ''}
-        ${hashSize ? `<dt>${tr('Hash Size')}</dt><dd>${hashSize} byte${hashSize !== 1 ? 's' : ''}</dd>` : ''}
-        <dt title="First to last receive time, whole seconds, from each observer's clock or the ingest time">Receive spread</dt><dd>${spreadHtml}</dd>
+        ${hashSize ? `<dt>${tr('Hash Size')}</dt><dd>${trn(hashSize, '{count} byte', '{count} bytes')}</dd>` : ''}
+        <dt title="${tr('First to last receive time, whole seconds, from each observer\'s clock or the ingest time')}">${tr('Receive spread')}</dt><dd>${spreadHtml}</dd>
         ${transportCodesRow}
         ${rawCustomRow}
         ${effectivePkt.direction ? `<dt>${tr('Direction')}</dt><dd>${escapeHtml(effectivePkt.direction)}</dd>` : ''}
@@ -3799,8 +3799,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         const aggregatePath = getParsedPath(pkt) || [];
         return `<div class="detail-aggregate" style="margin-top:12px;padding:10px;background:var(--card-bg);border-radius:6px;border:1px solid var(--border);font-size:0.9em">
           <div style="font-weight:600;margin-bottom:4px;color:var(--text-muted)">${tr('Cross-observer aggregate')}</div>
-          <div>${tr('Longest observed path:')} ${aggregatePath.length ? `${aggregatePath.length} hops — <span class="detail-aggregate-hops">${renderPath(aggregatePath, aggregateEntries)}</span>` : '— (direct)'}</div>
-          <div style="font-size:0.8em;color:var(--text-muted);margin-top:2px">Longest path seen across all ${uniqueObservers} observer${uniqueObservers !== 1 ? 's' : ''}</div>
+          <div>${tr('Longest observed path:')} ${aggregatePath.length ? `${trn(aggregatePath.length, '{count} hop', '{count} hops')} — <span class="detail-aggregate-hops">${renderPath(aggregatePath, aggregateEntries)}</span>` : '— (' + tr('direct') + ')'}</div>
+          <div style="font-size:0.8em;color:var(--text-muted);margin-top:2px">${trn(uniqueObservers, 'Longest path seen across all {count} observer', 'Longest path seen across all {count} observers')}</div>
         </div>`;
       })() : ''}
     `;
@@ -3962,10 +3962,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       const code2 = buf.slice((off + 2) * 2, (off + 4) * 2);
       const scopeZero = scopeCode === '0000';
       const scopeNote = scopeCode.length !== 4 ? ''
-        : scopeZero && code2 === '0000' && pkt.route_type === 3 ? 'zero-hop share, not forwarded'
-        : scopeZero ? 'unscoped' : 'region scope';
+        : scopeZero && code2 === '0000' && pkt.route_type === 3 ? tr('zero-hop share, not forwarded')
+        : scopeZero ? tr('unscoped') : tr('region scope');
       rows += fieldRow(off, 'Scope Code', scopeCode, scopeNote);
-      rows += fieldRow(off + 2, 'Code 2', code2, 'reserved');
+      rows += fieldRow(off + 2, 'Code 2', code2, tr('reserved'));
       off += 4;
     }
 
@@ -3981,7 +3981,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // that forwarded it; the route's hashes sit in the payload.
     const isTrace = decoded.type === 'TRACE';
     const pathLenDesc = isTrace
-      ? (isNaN(pathByte0) ? '' : `${hashCountVal} SNR byte${hashCountVal !== 1 ? 's' : ''}, one per hop completed`)
+      ? (isNaN(pathByte0) ? '' : trn(hashCountVal, '{count} SNR byte, one per hop completed', '{count} SNR bytes, one per hop completed'))
       : hashCountVal !== 0
       ? `hash_size=${hashSizeVal} byte${hashSizeVal !== 1 ? 's' : ''}, hash_count=${hashCountVal}`
       : (encodedHashSize
@@ -3997,21 +3997,21 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     if (isTrace) {
       const snrCount = isNaN(pathByte0) ? 0 : hashCountVal;
       if (snrCount > 0) {
-        rows += sectionRow('SNR Path (' + snrCount + ' hop' + (snrCount !== 1 ? 's' : '') + ' completed)', 'section-path');
+        rows += sectionRow(trn(snrCount, 'SNR Path ({count} hop completed)', 'SNR Path ({count} hops completed)'), 'section-path');
         for (let i = 0; i < snrCount; i++) {
           const b = parseInt(buf.slice((off + i) * 2, (off + i) * 2 + 2), 16);
           const snr = isNaN(b) ? null : ((b << 24) >> 24) / 4; // int8, quarter dB
-          rows += fieldRow(off + i, 'SNR (hop ' + i + ')', snr == null ? '—' : (snr >= 0 ? '+' : '') + snr.toFixed(2) + ' dB', '');
+          rows += fieldRow(off + i, tr('SNR (hop {n})', { n: i }), snr == null ? '—' : (snr >= 0 ? '+' : '') + snr.toFixed(2) + ' dB', '');
         }
         off += hashSize * snrCount; // firmware never sets size bits on a TRACE
       }
     } else if (pathHops.length > 0) {
-      rows += sectionRow('Path (' + pathHops.length + ' hops)', 'section-path');
+      rows += sectionRow(trn(pathHops.length, 'Path ({count} hop)', 'Path ({count} hops)'), 'section-path');
       for (let i = 0; i < pathHops.length; i++) {
         const hopOff = off + i * hashSize;
         const hex = String(pathHops[i] || '').toUpperCase();
         const hopHtml = HopDisplay.renderHop(hex, hopEntries && hopEntries[i]);
-        const label = `Hop ${i} — <span class="detail-hop-name" data-hop-idx="${i}">${hopHtml}</span>`;
+        const label = `${tr('Hop {n}', { n: i })} — <span class="detail-hop-name" data-hop-idx="${i}">${hopHtml}</span>`;
         rows += fieldRow(hopOff, label, hex, '');
       }
       off += hashSize * pathHops.length;
@@ -4046,11 +4046,11 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       // Firmware Mesh.cpp: byte 0 = (parts remaining << 4) | inner payload type.
       const remaining = decoded.remaining != null ? Number(decoded.remaining) : null;
       rows += fieldRow(off, 'Remaining / Type', '0x' + (buf.slice(off * 2, off * 2 + 2) || '??'),
-        (remaining != null ? remaining + ' more part' + (remaining !== 1 ? 's' : '') + ', ' : '') + escapeHtml(decoded.innerTypeName || ''));
+        (remaining != null ? trn(remaining, '{count} more part', '{count} more parts') + ', ' : '') + escapeHtml(decoded.innerTypeName || ''));
       if (decoded.innerAckCrc) {
         rows += fieldRow(off + 1, 'ACK Checksum (4B)', decoded.innerAckCrc, 'uint32 little-endian');
-        if (decoded.innerAckAttempt != null) rows += fieldRow(off + 5, 'Attempt (ext)', String(Number(decoded.innerAckAttempt)), 'extended ACK, 0 for attempts 0-3');
-        if (decoded.innerAckRand != null) rows += fieldRow(off + 6, 'Random', '0x' + Number(decoded.innerAckRand).toString(16).padStart(2, '0'), 'extended ACK');
+        if (decoded.innerAckAttempt != null) rows += fieldRow(off + 5, 'Attempt (ext)', String(Number(decoded.innerAckAttempt)), tr('extended ACK, 0 for attempts 0-3'));
+        if (decoded.innerAckRand != null) rows += fieldRow(off + 6, 'Random', '0x' + Number(decoded.innerAckRand).toString(16).padStart(2, '0'), tr('extended ACK'));
       } else if (decoded.innerPayload) {
         rows += fieldRow(off + 1, 'Inner Payload', truncate(decoded.innerPayload, 30), escapeHtml(decoded.innerTypeName || ''));
       }
@@ -4058,8 +4058,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       rows += fieldRow(off, 'Checksum (4B)', decoded.extraHash || '', 'uint32 little-endian');
       // Firmware BaseChatMesh.cpp: the sender writes its attempt number only
       // from attempt 4 on, so 0 here covers attempts 0 to 3.
-      if (decoded.ackAttempt != null) rows += fieldRow(off + 4, 'Attempt (ext)', String(Number(decoded.ackAttempt)), 'extended ACK, 0 for attempts 0-3');
-      if (decoded.ackRand != null) rows += fieldRow(off + 5, 'Random', '0x' + Number(decoded.ackRand).toString(16).padStart(2, '0'), 'extended ACK');
+      if (decoded.ackAttempt != null) rows += fieldRow(off + 4, 'Attempt (ext)', String(Number(decoded.ackAttempt)), tr('extended ACK, 0 for attempts 0-3'));
+      if (decoded.ackRand != null) rows += fieldRow(off + 5, 'Random', '0x' + Number(decoded.ackRand).toString(16).padStart(2, '0'), tr('extended ACK'));
     } else if (decoded.type === 'TRACE') {
       rows += fieldRow(off, 'Trace Tag (4B)', decoded.tag ? '0x' + decoded.tag.toString(16).toUpperCase().padStart(8, '0') : '—', '');
       rows += fieldRow(off + 4, 'Auth Code (4B)', decoded.authCode ? '0x' + decoded.authCode.toString(16).toUpperCase().padStart(8, '0') : '—', '');
@@ -4070,12 +4070,12 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       const traceSz = decoded.traceFlags != null ? 1 << (decoded.traceFlags & 0x03) : 1;
       const completed = isNaN(pathByte0) ? 0 : hashCountVal;
       if (decoded.pathData && pathHops.length > 0) {
-        rows += sectionRow('Route (' + Math.min(completed, pathHops.length) + ' of ' + pathHops.length + ' hops so far)', 'section-path');
+        rows += sectionRow(trn(pathHops.length, 'Route ({done} of {count} hop so far)', 'Route ({done} of {count} hops so far)', { done: Math.min(completed, pathHops.length) }), 'section-path');
         for (let i = 0; i < pathHops.length; i++) {
           const hex = String(pathHops[i] || '').toUpperCase();
           const hopHtml = HopDisplay.renderHop(hex, hopEntries && hopEntries[i]);
-          const label = `Hop ${i} — <span class="detail-hop-name" data-hop-idx="${i}">${hopHtml}</span>`;
-          rows += fieldRow(off + 9 + i * traceSz, label, hex, i < completed ? 'forwarded' : 'not yet in this copy');
+          const label = `${tr('Hop {n}', { n: i })} — <span class="detail-hop-name" data-hop-idx="${i}">${hopHtml}</span>`;
+          rows += fieldRow(off + 9 + i * traceSz, label, hex, i < completed ? tr('forwarded') : tr('not yet in this copy'));
         }
       } else if (decoded.pathData) {
         rows += fieldRow(off + 9, 'Route Hops', decoded.pathData.toUpperCase(), '');
@@ -4182,9 +4182,9 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
   function channelEnvelopeRows(off, buf, decoded) {
     const fromBuf = (a, b) => buf.slice(a * 2, b * 2).toUpperCase();
     const hashHex = decoded.channelHashHex || fromBuf(off, off + 1) || '??';
-    const status = decoded.decryptionStatus === 'no_key' ? 'no key'
-      : decoded.decryptionStatus === 'decryption_failed' ? 'decryption failed'
-      : decoded.decryptionStatus === 'decrypted' ? 'decrypted' : '';
+    const status = decoded.decryptionStatus === 'no_key' ? tr('no key')
+      : decoded.decryptionStatus === 'decryption_failed' ? tr('decryption failed')
+      : decoded.decryptionStatus === 'decrypted' ? tr('decrypted') : '';
     const hashNote = [decoded.channel ? escapeHtml(decoded.channel) : '', status, decoded.error ? escapeHtml(decoded.error) : ''].filter(Boolean).join(', ');
     let rows = fieldRow(off, 'Channel Hash', '0x' + escapeHtml(hashHex), hashNote);
     rows += fieldRow(off + 1, 'MAC (2B)', escapeHtml((decoded.mac || '').toUpperCase()) || fromBuf(off + 1, off + 3), '');
@@ -4300,8 +4300,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // hopsCompleted counts the SNR bytes: the hops that forwarded this copy.
     if (path.hops && path.hops.length) {
       const pathTitle = path.hopsCompleted != null
-        ? 'Route (' + Math.min(Number(path.hopsCompleted), path.hops.length) + ' of ' + path.hops.length + ' hops so far)'
-        : 'Path (' + path.hops.length + ' hops)';
+        ? trn(path.hops.length, 'Route ({done} of {count} hop so far)', 'Route ({done} of {count} hops so far)', { done: Math.min(Number(path.hopsCompleted), path.hops.length) })
+        : trn(path.hops.length, 'Path ({count} hop)', 'Path ({count} hops)');
       html += '<div class="byop-section">'
         + '<div class="byop-section-title">' + pathTitle + '</div>'
         + '<div class="byop-path">' + path.hops.map(function(hop) { return '<span class="hop">' + escapeHtml(hop) + '</span>'; }).join('<span class="arrow">→</span>') + '</div>'
@@ -4513,7 +4513,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       try {
         await loadObservers();
         const data = await api(`/packets/${param}`);
-        if (!data?.packet) { app.innerHTML = `<div style="max-width:800px;margin:0 auto;padding:40px;text-align:center"><h2>${tr('Packet not found')}</h2><p>Packet ${param} doesn't exist.</p><a href="#/packets">← Back to packets</a></div>`; return; }
+        if (!data?.packet) { app.innerHTML = `<div style="max-width:800px;margin:0 auto;padding:40px;text-align:center"><h2>${tr('Packet not found')}</h2><p>${tr('Packet {id} doesn\'t exist.', { id: escapeHtml(String(param)) })}</p><a href="#/packets">← ${tr('Back to packets')}</a></div>`; return; }
         await ensureHopResolver();
         const container = document.createElement('div');
         container.style.cssText = 'max-width:800px;margin:0 auto;padding:20px';

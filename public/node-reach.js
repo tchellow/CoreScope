@@ -61,14 +61,14 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     if (imp.degree_rank > 0) {
       board += '&focus=' + encodeURIComponent(pubkey);
     }
-    var val = imp.degree_rank > 0 ? '#' + imp.degree_rank + ' / ' + imp.nodes_with_edges : 'Not ranked';
-    return { html: escapeHtml(val) + ' <a class="nq-link nq-board-link" href="' + board + '">View leaderboard</a>' };
+    var val = imp.degree_rank > 0 ? '#' + imp.degree_rank + ' / ' + imp.nodes_with_edges : tr('Not ranked');
+    return { html: escapeHtml(val) + ' <a class="nq-link nq-board-link" href="' + board + '">' + tr('View leaderboard') + '</a>' };
   }
   function statCard(label, value, descShort, descFull) {
-    return '<div class="analytics-stat-card" title="' + escapeHtml(descFull) + '">' +
-      '<div class="analytics-stat-label">' + escapeHtml(label) + '</div>' +
+    return '<div class="analytics-stat-card" title="' + escapeHtml(tr(descFull)) + '">' +
+      '<div class="analytics-stat-label">' + escapeHtml(tr(label)) + '</div>' +
       '<div class="analytics-stat-value">' + (value && value.html ? value.html : escapeHtml(String(value))) + '</div>' +
-      '<div class="analytics-stat-desc">' + escapeHtml(descShort) + '</div></div>';
+      '<div class="analytics-stat-desc">' + escapeHtml(tr(descShort)) + '</div></div>';
   }
 
   function linkRow(i, l) {
@@ -132,7 +132,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       '<h2 class="nq-title">' + tr('{name} — Reach', { name: nodeName }) + '</h2>' +
       '<div class="nq-sub">' + escapeHtml(n.role ? tr(n.role) : tr('Unknown role')) + ' · ' + tr('two-way RF link reach') + '</div>' +
       scopeLineHtml(n) +
-      '<div class="nq-note">Reach uses path prefixes of 1, 2 or 3 bytes. A hop is attributed only when its prefix matches a single known relay. Link distances use reported positions.</div>' +
+      '<div class="nq-note">' + tr('Reach uses path prefixes of 1, 2 or 3 bytes. A hop is attributed only when its prefix matches a single known relay. Link distances use reported positions.') + '</div>' +
       '<div class="analytics-time-range nq-noprint" id="nqDays" style="margin-top:8px">' +
       dayBtn(1, days, '24h') + dayBtn(7, days, '7d') + dayBtn(14, days, '14d') + dayBtn(30, days, '30d') +
       '</div></div>';
@@ -225,7 +225,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
     var statsHtml = headerHtml(n, nodeName, days) +
       '<div class="nq-body">' +
-      '<div class="nq-group-h">Network position (neighbour graph)</div>' +
+      '<div class="nq-group-h">' + tr('Network position (neighbour graph)') + '</div>' +
       '<div class="analytics-stats">' +
       statCard('Neighbours', imp.neighbor_degree, 'Distinct neighbours',
         'Distinct neighbours in the neighbour graph (advert first-hop + observer last-hop, geo-filtered). The graph drops a link that was not seen for some days (5 unless the server is set otherwise), whatever window this page shows.') +
@@ -281,8 +281,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       qmap = window.NodeReachMap.render('nqMap', n, TIERS);
     }
 
-    var farLeftOut = d.far_links_left_out ? d.far_links_left_out + ' possible neighbour' + (d.far_links_left_out === 1 ? '' : 's') +
-      ' over ' + formatDistance(100) + ' away left out: only a 3-byte hash or a direct reception proves such a link.' : '';
+    var farLeftOut = d.far_links_left_out ? trn(d.far_links_left_out, '{count} possible neighbour over {distance} away left out: only a 3-byte hash or a direct reception proves such a link.', '{count} possible neighbours over {distance} away left out: only a 3-byte hash or a direct reception proves such a link.', { distance: formatDistance(100) }) : '';
     var lastList = []; // most recent filtered link list (so the coverage toggle can restore lines)
     // Two-way links are always shown; the two checkboxes add the asymmetric ones.
     function paint() {
@@ -299,11 +298,11 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       document.getElementById('nqRows').innerHTML = list.map(function (l, i) { return linkRow(i + 1, l); }).join('');
       var farthest = farthestLinkDistanceKm(list);
       document.getElementById('nqCount').textContent =
-        'showing ' + list.length + ' of ' + d.links.length + ' (' + twoWay.length + ' two-way)' +
-        (farthest === null ? '' : ' · Farthest shown: ' + formatDistance(farthest));
+        tr('showing {shown} of {total} ({twoway} two-way)', { shown: list.length, total: d.links.length, twoway: twoWay.length }) +
+        (farthest === null ? '' : ' · ' + tr('Farthest shown: {distance}', { distance: formatDistance(farthest) }));
       var noGps = list.filter(function (l) { return l.lat == null || l.lon == null; }).length;
       document.getElementById('nqNoGps').textContent =
-        (noGps ? noGps + ' link' + (noGps === 1 ? '' : 's') + ' have no location and are not drawn on the map. ' : '') + farLeftOut;
+        (noGps ? trn(noGps, '{count} link has no location and is not drawn on the map.', '{count} links have no location and are not drawn on the map.') + ' ' : '') + farLeftOut;
       lastList = list;
       if (qmap) qmap.setLinks(coverageOn ? [] : list);
     }

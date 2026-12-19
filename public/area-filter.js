@@ -54,9 +54,9 @@ var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, f
 
   function triggerLabel() {
     var selected = getSelected();
-    if (!selected) return 'Area: All ▾';
+    if (!selected) return tr('Area: {area}', { area: tr('All') }) + ' ▾';
     var area = _areas.find(function (a) { return a.key === selected; });
-    return 'Area: ' + (area ? area.label : selected) + ' ▾';
+    return tr('Area: {area}', { area: area ? area.label : selected }) + ' ▾';
   }
 
   // Drops the outside-click listener a render() put on document. It closes
@@ -144,7 +144,7 @@ var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, f
       release(container);
       container.style.display = '';
       var active = getSelected();
-      container.textContent = active ? 'Area filter unavailable. Showing saved area “' + active + '”.' : 'Area filter unavailable. Showing all areas.';
+      container.textContent = active ? tr('Area filter unavailable. Showing saved area “{area}”.', { area: active }) : tr('Area filter unavailable. Showing all areas.');
       return false;
     }
     var key = viewArea === undefined ? _selected : viewArea;

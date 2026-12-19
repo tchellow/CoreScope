@@ -2559,7 +2559,7 @@
       const lastActivity = formatLiveTimestampHtml(heardMs);
       const health = getHealthStatus(n.role, heardMs);
       const statusDot = health === 'healthy' ? 'health-green' : health === 'degraded' ? 'health-yellow' : 'health-red';
-      const statusLabel = health === 'healthy' ? 'Online' : health === 'degraded' ? 'Degraded' : tr('Offline');
+      const statusLabel = health === 'healthy' ? tr('Online') : health === 'degraded' ? tr('Degraded') : tr('Offline');
 
       let html = `
         <div style="padding:16px;">
@@ -2583,7 +2583,7 @@
   : `<code style="color:var(--link-color)">${escapeHtml(n.default_scope)}</code>`
 }</td></tr>` : ''}
             ${hasLoc ? `<tr><td style="color:var(--text-muted);padding:4px 8px 4px 0;">${tr('Location')}</td><td>${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}</td></tr>` : ''}
-            ${stats.avgSnr != null ? `<tr><td style="color:var(--text-muted);padding:4px 8px 4px 0;">Direct SNR</td><td>${stats.avgSnr.toFixed(1)} dB</td></tr>` : ''}
+            ${stats.avgSnr != null ? `<tr><td style="color:var(--text-muted);padding:4px 8px 4px 0;">${tr('Direct SNR')}</td><td>${stats.avgSnr.toFixed(1)} dB</td></tr>` : ''}
             ${stats.avgHops != null ? `<tr><td style="color:var(--text-muted);padding:4px 8px 4px 0;">${tr('Avg Hops')}</td><td>${stats.avgHops.toFixed(1)}</td></tr>` : ''}
             ${stats.totalTransmissions || stats.totalPackets ? `<tr><td style="color:var(--text-muted);padding:4px 8px 4px 0;">${tr('Total Packets')}</td><td>${stats.totalTransmissions || stats.totalPackets}</td></tr>` : ''}
           </table>`;
@@ -2654,7 +2654,7 @@
               var _msg = tr('1-byte filtered');
               if (_pathHopsBelowTrust(p.hops || [])) {
                 var _tt = (window.MC_getPathTrustThreshold ? window.MC_getPathTrustThreshold() : 2);
-                _msg = _tt + '-byte trust threshold (pathTrust.minHashBytesForMapping: ' + _tt + ')';
+                _msg = trn(_tt, '{count}-byte trust threshold', '{count}-byte trust threshold') + ' (pathTrust.minHashBytesForMapping: ' + _tt + ')';
               }
               return `<div style="padding:3px 0;font-size:11px;line-height:1.4;color:var(--text-muted)">— (${_msg}) <span style="color:var(--text-muted)">(${p.count}×)</span></div>`;
             }

@@ -32,12 +32,12 @@ window.HopDisplay = (function() {
     dismissPopover();
     ensureGlobalListener();
 
-    let html = `<div class="hop-conflict-header">${escapeHtml(h)} — ${plural(candidates.length, 'candidate')}</div>`;
+    let html = `<div class="hop-conflict-header">${escapeHtml(h)} — ${trn(candidates.length, '{count} candidate', '{count} candidates')}</div>`;
     html += '<div class="hop-conflict-list">';
     for (const c of candidates) {
       const name = escapeHtml(c.name || c.pubkey?.slice(0, 16) || '?');
       // Only the detail view ranks the candidates (HopResolver.inferPath).
-      const metric = c.usedAt != null ? 'hop ' + c.usedAt : c.located === false ? 'no GPS'
+      const metric = c.usedAt != null ? tr('hop {n}', { n: c.usedAt }) : c.located === false ? tr('no GPS')
         : c.confidence != null ? Math.round(c.confidence * 100) + '%' : '';
       const dist = metric ? `<span class="hop-conflict-dist">${metric}</span>` : '';
       const pk = c.pubkey ? c.pubkey.slice(0, 12) + '…' : '';
@@ -60,10 +60,6 @@ window.HopDisplay = (function() {
     popover.style.left = Math.max(8, Math.min(rect.left + window.scrollX - 60, window.innerWidth - 280)) + 'px';
   }
 
-  function plural(n, word) {
-    return n + ' ' + word + (n === 1 ? '' : 's');
-  }
-
   /**
    * Render one hop: the name of its node when that is certain, else its prefix
    * with a badge to the nodes it could be.
@@ -77,10 +73,10 @@ window.HopDisplay = (function() {
     opts = opts || {};
     if (!entry || !entry.pubkey) return renderUnnamedHop(h, entry, opts);
     const unreliable = entry.unreliable || false;
-    const title = h + (unreliable ? ' — unreliable' : '');
+    const title = h + (unreliable ? ' — ' + tr('unreliable') : '');
     const pill = `<a class="hop hop-named${unreliable ? ' hop-unreliable' : ''} hop-link" href="#/nodes/${encodeURIComponent(entry.pubkey)}" title="${escapeHtml(title)}" data-hop-link="true">${opts.hexMode || !entry.name ? escapeHtml(h) : escapeHtml(entry.name)}</a>`;
     return withBadge(pill, unreliable && opts.badge !== false
-      ? ' <button class="hop-unreliable-btn status-warn" aria-label="' + tr('Unreliable name resolution') + '" title="Unreliable name resolution — the one known node with this prefix is too far from the hops around it. The hop is probably a node missing from the list."><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg></button>'
+      ? ' <button class="hop-unreliable-btn status-warn" aria-label="' + tr('Unreliable name resolution') + '" title="' + tr('Unreliable name resolution — the one known node with this prefix is too far from the hops around it. The hop is probably a node missing from the list.') + '"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg></button>'
       : '');
   }
 
@@ -88,13 +84,13 @@ window.HopDisplay = (function() {
     const candidates = (entry && entry.candidates) || [];
     const n = candidates.length;
     let title = h;
-    if (n > 1) title += ` — ${n} known nodes share this prefix`;
-    else if (n === 1) title += ' — one known node has this prefix, but the hop may be another one';
-    else if (entry && entry.candidates) title += ' — no known node has this prefix';
+    if (n > 1) title += ' — ' + tr('{count} known nodes share this prefix', { count: n });
+    else if (n === 1) title += ' — ' + tr('one known node has this prefix, but the hop may be another one');
+    else if (entry && entry.candidates) title += ' — ' + tr('no known node has this prefix');
     const pill = `<span class="hop hop-unlisted${n ? ' hop-ambiguous' : ''}" title="${escapeHtml(title)}">${escapeHtml(h)}</span>`;
     if (!n || opts.badge === false) return pill;
     const data = escapeHtml(JSON.stringify({ h, candidates }));
-    return withBadge(pill, ` <button class="hop-conflict-btn status-warn" data-conflict='${data}' onclick="event.preventDefault();event.stopPropagation();HopDisplay._showFromBtn(this)" title="${plural(n, 'candidate')} — click for details"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg>${n}</button>`);
+    return withBadge(pill, ` <button class="hop-conflict-btn status-warn" data-conflict='${data}' onclick="event.preventDefault();event.stopPropagation();HopDisplay._showFromBtn(this)" title="${trn(n, '{count} candidate — click for details', '{count} candidates — click for details')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg>${n}</button>`);
   }
 
   // #2097 — a badge is a sibling of its pill, so in "A [8] → B [6]" nothing

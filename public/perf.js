@@ -137,7 +137,7 @@ function renderVersionCard(health) {
         <div class="perf-card"><div class="perf-num">${server.totalRequests}</div><div class="perf-label">${tr('Total Requests')}</div></div>
         <div class="perf-card"><div class="perf-num">${server.avgMs}ms</div><div class="perf-label">${tr('Avg Response')}</div></div>
         <div class="perf-card"><div class="perf-num">${health ? health.uptimeHuman : Math.round(server.uptime / 60) + 'm'}</div><div class="perf-label">${tr('Uptime')}</div></div>
-        <div class="perf-card"><div class="perf-num">${slowTotal}</div><div class="perf-label">Slow (&gt;100ms)</div></div>
+        <div class="perf-card"><div class="perf-num">${slowTotal}</div><div class="perf-label">${tr('Slow')} (&gt;100ms)</div></div>
         ${renderVersionCard(health)}
       </div>`;
 
@@ -261,7 +261,7 @@ function renderVersionCard(health) {
           <div class="perf-card"><div class="perf-num">${walMB.toFixed(1)}MB${walFlag}</div><div class="perf-label">WAL Size</div></div>
           <div class="perf-card"><div class="perf-num">${(sqliteStats.pageCount || 0).toLocaleString()}</div><div class="perf-label">${tr('Page Count')}</div></div>
           <div class="perf-card"><div class="perf-num">${sqliteStats.pageSize || 0}</div><div class="perf-label">${tr('Page Size')}</div></div>
-          <div class="perf-card"><div class="perf-num">${hitRate.toFixed(1)}%${hitFlag}</div><div class="perf-label">App Result Cache Hit Rate</div></div>
+          <div class="perf-card"><div class="perf-num">${hitRate.toFixed(1)}%${hitFlag}</div><div class="perf-label">${tr('App Result Cache Hit Rate')}</div></div>
         </div>`;
       }
 
@@ -294,7 +294,7 @@ function renderVersionCard(health) {
           <div class="perf-card"><div class="perf-num">${ps.maxMB > 0 ? ps.maxMB + 'MB' : 'none'}</div><div class="perf-label">${tr('Memory Limit')}</div></div>
           <div class="perf-card"><div class="perf-num">${ps.estimatedMB}MB</div><div class="perf-label">Heap (debug)</div></div>
           <div class="perf-card"><div class="perf-num">${ps.queries.toLocaleString()}</div><div class="perf-label">${tr('Queries Served')}</div></div>
-          <div class="perf-card"><div class="perf-num">${ps.inserts.toLocaleString()}</div><div class="perf-label">Live Inserts (since start)</div></div>
+          <div class="perf-card"><div class="perf-num">${ps.inserts.toLocaleString()}</div><div class="perf-label">${tr('Live Inserts (since start)')}</div></div>
           <div class="perf-card"><div class="perf-num">${ps.evicted.toLocaleString()}</div><div class="perf-label">${tr('Evicted')}</div></div>
           <div class="perf-card"><div class="perf-num">${ps.indexes.byHash.toLocaleString()}</div><div class="perf-label">${tr('Unique Hashes')}</div></div>
           <div class="perf-card"><div class="perf-num">${ps.indexes.byObserver}</div><div class="perf-label">${tr('Observers')}</div></div>
@@ -329,7 +329,7 @@ function renderVersionCard(health) {
       });
       if (eps.length) {
         html += '<h3>' + tr('Server Endpoints (sorted by total time)') + '</h3>';
-        html += '<div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">P50 and P95: last 100 requests per endpoint. Count, Avg, Max and Total: since the last reset.</div>';
+        html += '<div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">' + tr('P50 and P95: last 100 requests per endpoint. Count, Avg, Max and Total: since the last reset.') + '</div>';
         html += '<div style="overflow-x:auto"><table class="perf-table"><thead><tr><th scope="col">' + tr('Endpoint') + '</th><th scope="col">' + tr('Count') + '</th><th scope="col">' + tr('Avg') + '</th><th scope="col">P50 (last 100)</th><th scope="col">P95 (last 100)</th><th scope="col">' + tr('Max') + '</th><th scope="col">' + tr('Total') + '</th></tr></thead><tbody>';
         for (const [path, s] of eps) {
           const total = Math.round(s.count * s.avgMs);
@@ -352,7 +352,7 @@ function renderVersionCard(health) {
 
       // Slow queries
       if (server.slowQueries.length) {
-        html += `<h3>Recent Slow Queries (&gt;100ms): newest ${server.slowQueries.length} of ${slowTotal}</h3>`;
+        html += `<h3>${tr('Recent Slow Queries (&gt;100ms): newest {shown} of {total}', { shown: server.slowQueries.length, total: slowTotal })}</h3>`;
         html += '<div style="overflow-x:auto"><table class="perf-table"><thead><tr><th scope="col">' + tr('Time') + '</th><th scope="col">' + tr('Path') + '</th><th scope="col">' + tr('Duration') + '</th><th scope="col">' + tr('Status') + '</th></tr></thead><tbody>';
         for (const q of server.slowQueries.slice().reverse()) {
           html += `<tr class="perf-slow"><td>${new Date(q.time).toLocaleTimeString()}</td><td><code>${q.path}</code></td><td>${q.ms}ms</td><td>${q.status}</td></tr>`;

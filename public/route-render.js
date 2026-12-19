@@ -153,9 +153,9 @@
   function ariaLabelFor(p, idx, total) {
     var name = p.name || (p.pubkey ? String(p.pubkey).slice(0, 8) : tr('unknown'));
     var role = p.role || tr('unknown');
-    var base = 'Hop ' + (idx + 1) + ' of ' + total + ', ' + name + ', ' + role;
-    if (p.isOrigin) base += ', originator';
-    if (p.isDest) base += ', destination';
+    var base = tr('Hop {n} of {total}', { n: idx + 1, total: total }) + ', ' + name + ', ' + role;
+    if (p.isOrigin) base += ', ' + tr('originator');
+    if (p.isDest) base += ', ' + tr('destination');
     // A gpsless hop is identified, just missing coordinates.
     if (p.resolved === false) base += p.gpsless ? ', no GPS coordinates' : ', unresolved';
     return base;
@@ -212,8 +212,8 @@
         '</button>' +
         '<div id="mc-route-legend-body" class="mc-route-legend-body">' +
           '<div class="mc-route-resolved-badge" role="status">' +
-            resolvedCount + ' of ' + totalCount + ' hops resolved' +
-            (gpslessCount ? ' (' + gpslessCount + ' no GPS)' : '') +
+            tr('{resolved} of {total} hops resolved', { resolved: resolvedCount, total: totalCount }) +
+            (gpslessCount ? ' (' + tr('{count} no GPS', { count: gpslessCount }) + ')' : '') +
           '</div>' +
           '<ul class="mc-route-legend-list">' +
             '<li class="mc-route-legend-entry"><span class="mc-route-legend-glyph" aria-hidden="true">\u25B6</span><span>' + tr('origin (originator)') + '</span></li>' +

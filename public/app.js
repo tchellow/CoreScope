@@ -1320,7 +1320,7 @@ function registerPage(name, mod) { pages[name] = mod; }
 
 // Tools landing page — shows sub-menu with Trace and Path Inspector (spec §2.8, M1 fix).
 function toolsPlannerCardHtml() {
-  return '<a href="#/tools/planner" class="tools-card"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-map-trifold"/></svg> Repeater Planner</h3><p>Line of sight between points, the best relay for a link, and where new repeaters would best join the backbone.</p></a>';
+  return '<a href="#/tools/planner" class="tools-card"><h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-map-trifold"/></svg> ' + tr('Repeater Planner') + '</h3><p>' + tr('Line of sight between points, the best relay for a link, and where new repeaters would best join the backbone.') + '</p></a>';
 }
 let toolsLandingGen = 0;
 registerPage('tools-landing', {
@@ -1378,7 +1378,7 @@ function routeTitle(page, param) {
     home: '', packets: tr('Packets'), nodes: tr('Nodes'), map: tr('Map'), live: tr('Live'),
     channels: tr('Channels'), observers: tr('Observers'), analytics: tr('Analytics'),
     'scope-audit': tr('Scope Audit'), perf: tr('Performance'), 'audio-lab': tr('Audio Lab'),
-    'tools-landing': tr('Tools'), traces: tr('Packet Trace'), 'path-inspector': tr('Path Inspector'), planner: 'Repeater Planner',
+    'tools-landing': tr('Tools'), traces: tr('Packet Trace'), 'path-inspector': tr('Path Inspector'), planner: tr('Repeater Planner'),
     account: tr('Account'), admin: tr('Admin'), compare: tr('Observer Comparison'), 'rx-coverage': tr('RX Coverage'),
   };
   return Object.prototype.hasOwnProperty.call(names, page) ? names[page] : tr('Not Found');

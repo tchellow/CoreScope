@@ -52,7 +52,7 @@ var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, f
           L.polygon(ring, { color: col, weight: 1, fillColor: col, fillOpacity: coverageFillOpacity(f.properties) })
             .addTo(group)
             .bindTooltip('n=' + f.properties.count +
-              (f.properties.best_snr != null ? ' · best SNR ' + f.properties.best_snr : ' · no signal'));
+              (f.properties.best_snr != null ? ' · ' + tr('best SNR {snr}', { snr: f.properties.best_snr }) : ' · ' + tr('no signal')));
         });
       }).catch(function (e) {
         // Leave the layer empty on error; never crash the reach page.

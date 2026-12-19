@@ -7,6 +7,9 @@
 // it against synthetic NeighborEntry-shaped inputs.
 
 'use strict';
+const _fmt = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
+const trEn = (s, p) => _fmt(s, p);
+const trnEn = (n, one, other, p) => _fmt(n === 1 ? one : other, Object.assign({ count: n }, p));
 const REPO_ROOT = require('path').resolve(__dirname, '..', '..');
 const fs = require('fs');
 const vm = require('vm');
@@ -98,13 +101,13 @@ test('neighborModeText: uses the server keys 1, 2, 3 and 0', () => {
     if (src[i] === '{') depth++;
     else if (src[i] === '}') { depth--; if (depth === 0) { i++; break; } }
   }
-  const box = {};
+  const box = { tr: trEn, trn: trnEn };
   vm.createContext(box);
   vm.runInContext(src.slice(start, i) + '\nthis.f = neighborModeText;', box);
   assert.strictEqual(box.f({ 1: 4, 3: 2 }), ' (1-byte: 4, 3-byte: 2)');
   assert.strictEqual(box.f({ 0: 5, 2: 1 }), ' (2-byte: 1, no hash size: 5)');
   assert.strictEqual(box.f({ 0: 3, 1: 4, 3: 2 }), ' (1-byte: 4, 3-byte: 2, no hash size: 3)');
-  assert.ok(/scoreTitle = 'Observations: ' \+ nb\.count \+ neighborModeText\(nb\.counts_by_mode\)/.test(src),
+  assert.ok(/scoreTitle = (?:'Observations: ' \+ nb\.count|tr\('Observations: \{count\}', \{ count: nb\.count \}\)) \+ neighborModeText\(nb\.counts_by_mode\)/.test(src),
     'renderNeighborRows uses neighborModeText');
   assert.strictEqual(box.f(null), '');
   assert.strictEqual(box.f({}), '');

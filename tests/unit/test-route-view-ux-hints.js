@@ -47,7 +47,8 @@ console.log('\n=== header counts: no GPS vs unresolved ===');
   assert(/\(gpslessCount \? ' · ' \+ gpslessCount \+ ' no GPS' : ''\)/.test(js), 'header shows "N no GPS" only when > 0');
   assert(/\(unresolvedCount \? ' · ' \+ unresolvedCount \+ ' unresolved' : ''\)/.test(js), 'header shows "N unresolved" only when > 0');
   assert(/function buildLegend\(container, resolvedCount, totalCount, gpslessCount\)/.test(render), 'buildLegend takes gpslessCount');
-  assert(/' hops resolved' \+\s*\(gpslessCount \? ' \(' \+ gpslessCount \+ ' no GPS\)' : ''\)/.test(render), 'legend reads "R of T hops resolved (G no GPS)"');
+  assert(/' hops resolved' \+\s*\(gpslessCount \? ' \(' \+ gpslessCount \+ ' no GPS\)' : ''\)/.test(render) ||
+    /hops resolved', \{ resolved: resolvedCount, total: totalCount \}\) \+\s*\(gpslessCount \? ' \(' \+ tr\('\{count\} no GPS', \{ count: gpslessCount \}\) \+ '\)' : ''\)/.test(render), 'legend reads "R of T hops resolved (G no GPS)"');
   assert(/buildLegend\(container, resolvedCount, total, gpslessCount\)/.test(render), 'buildLegend caller passes gpslessCount');
   assert(/p\.gpsless \? ', no GPS coordinates' : ', unresolved'/.test(render), 'marker aria label distinguishes no GPS from unresolved');
 }

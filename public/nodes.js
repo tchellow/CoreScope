@@ -342,7 +342,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const d = window.advertDirectSignal(p, nodePk);
     if (!d) return '';
     let text = (d.snr != null ? ` · SNR ${d.snr}dB` : '') + (d.rssi != null ? ` · RSSI ${d.rssi}dBm` : '');
-    if (d.observer !== (p.observer_name || p.observer_id || '')) text = ` · direct at ${escapeHtml(d.observer)}${text}`;
+    if (d.observer !== (p.observer_name || p.observer_id || '')) text = ` · ${tr('direct at {observer}', { observer: escapeHtml(d.observer) })}${text}`;
     return text;
   }
 
@@ -358,7 +358,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
   function renderNodeTemperature(n, table) {
     const celsius = n.temperature_c;
     return Number.isFinite(celsius)
-      ? renderNodeMetric('Last reported temperature', celsius.toLocaleString() + ' °C', table)
+      ? renderNodeMetric(tr('Last reported temperature'), celsius.toLocaleString() + ' °C', table)
       : '';
   }
 
@@ -381,14 +381,14 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const certainAge = Date.now() - certainMs;
     let value = hasRelay
       ? renderNodeTimestampHtml(n.last_relayed)
-      : '<span style="color:var(--text-muted)">' + (hasCertainRelay ? 'no non-advert relay' : tr('never observed as relay hop')) + '</span>';
+      : '<span style="color:var(--text-muted)">' + (hasCertainRelay ? tr('no non-advert relay') : tr('never observed as relay hop')) + '</span>';
     if (hasCertainRelay && certainAge >= 0 && certainAge < HEALTH_THRESHOLDS.relayActiveMs) {
       value += ' <span data-certain-relay-active style="color:var(--status-green-text);font-size:11px">' + tr('actively relaying') + '</span>';
     }
     if (n.relay_count_1h != null || n.relay_count_24h != null) {
-      value += ` <span style="color:var(--text-muted);font-size:11px;margin-left:4px">(${formatNodeCount(n.relay_count_1h)} relays/hr, ${formatNodeCount(n.relay_count_24h)} relays/24h)</span>`;
+      value += ` <span style="color:var(--text-muted);font-size:11px;margin-left:4px">(${tr('{hour} relays/hr, {day} relays/24h', { hour: formatNodeCount(n.relay_count_1h), day: formatNodeCount(n.relay_count_24h) })})</span>`;
     }
-    return renderNodeMetric(tr('Last Relayed'), value, table, "Last time this node relayed a packet other than an advert, and how many it relayed. Only flood packets whose path can only mean this node count: a hop that fits more than one node, or is shorter than the server's minimum, counts for none. So the numbers are a lower bound, and zero does not prove it is idle. The green mark also counts forwarded adverts.");
+    return renderNodeMetric(tr('Last Relayed'), value, table, tr("Last time this node relayed a packet other than an advert, and how many it relayed. Only flood packets whose path can only mean this node count: a hop that fits more than one node, or is shorter than the server's minimum, counts for none. So the numbers are a lower bound, and zero does not prove it is idle. The green mark also counts forwarded adverts."));
   }
 
   function renderNodePathLength(stats, table) {
@@ -396,12 +396,12 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const median = paths && nodeMetricNumber(paths.median);
     const p90 = paths && nodeMetricNumber(paths.p90);
     if (median > 0 && p90 >= median) {
-      return renderNodeMetric('Observed path length (hops)', 'Median ' + median.toLocaleString() + ' · P90 ' + p90.toLocaleString(), table,
-        'Each transmission involving this node contributes its longest observed nonempty path. For an even sample the median averages the two middle lengths. At least 90% of these paths have P90 hops or fewer.');
+      return renderNodeMetric(tr('Observed path length (hops)'), tr('Median') + ' ' + median.toLocaleString() + ' · P90 ' + p90.toLocaleString(), table,
+        tr('Each transmission involving this node contributes its longest observed nonempty path. For an even sample the median averages the two middle lengths. At least 90% of these paths have P90 hops or fewer.'));
     }
     const avg = nodeMetricNumber(stats.avgHops);
     return avg > 0 ? renderNodeMetric(tr('Avg Hops'), avg.toLocaleString(), table,
-      'Rounded average length of the nonempty transmission paths observed for this node.') : '';
+      tr('Rounded average length of the nonempty transmission paths observed for this node.')) : '';
   }
 
   function renderTrafficShare(n, table) {
@@ -412,10 +412,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     if (s === null || s > 1) return '';
     const pct = (s * 100).toFixed(1);
     const barWidth = Math.max(2, Math.round(s * 100));
-    const tooltip = "Share of the non-advert mesh traffic (flood packets) in the analyzer's memory that certainly went through this repeater. A hop that fits more than one node counts for none of them, so this is a lower bound. High = lots of packets pass through; low = quieter (may still be structurally important — see Bridge score).";
+    const tooltip = tr("Share of the non-advert mesh traffic (flood packets) in the analyzer's memory that certainly went through this repeater. A hop that fits more than one node counts for none of them, so this is a lower bound. High = lots of packets pass through; low = quieter (may still be structurally important — see Bridge score).");
     const attributes = (table ? 'id="row-usefulness-score" ' : '') + `data-usefulness-score="${s.toFixed(4)}" data-traffic-share-score="${s.toFixed(4)}"`;
     const value = `<span style="display:inline-block;vertical-align:middle;width:80px;height:8px;background:var(--bg-secondary);border-radius:4px;overflow:hidden;margin-right:6px"><span style="display:block;width:${barWidth}%;height:100%;background:var(--accent)"></span></span><span style="font-weight:600">${pct}%</span>`;
-    return renderNodeMetric('Traffic share <span style="color:var(--text-muted);cursor:help" aria-label="' + tr('help') + '">ⓘ</span>', value, table, tooltip, attributes);
+    return renderNodeMetric(tr('Traffic share') + ' <span style="color:var(--text-muted);cursor:help" aria-label="' + tr('help') + '">ⓘ</span>', value, table, tooltip, attributes);
   }
 
   function renderHashPrefix(n, table) {
@@ -452,7 +452,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const threshMs = isInfra ? HEALTH_THRESHOLDS.infraSilentMs : HEALTH_THRESHOLDS.nodeSilentMs;
     const threshold = threshMs >= 3600000 ? Math.round(threshMs / 3600000) + 'h' : Math.round(threshMs / 60000) + 'm';
     if (status === 'active') {
-      return 'Active \u2014 heard within the last ' + threshold + '.' + (isInfra ? ' Repeaters and rooms flood-advertise every 47h by default (3-168h, or off).' : '');
+      return tr('Active — heard within the last {window}.', { window: threshold }) + (isInfra ? ' ' + tr('Repeaters and rooms flood-advertise every 47h by default (3-168h, or off).') : '');
     }
     if (role === 'companion') {
       return tr('Stale — not heard for over {window}. Companions only advertise when the user initiates — this may be normal.', { window: threshold });
@@ -484,22 +484,22 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // #1598/#2260: certain relays are already in last_heard
     const status = getNodeStatus(n);
     const statusTooltip = getStatusTooltip(role, status);
-    const statusLabel = status === 'active' ? '<span style="color:var(--status-green-text)"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"/></svg></span> Active'
-      : '<span style="color:var(--text-muted)"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"/></svg></span> Stale';
+    const statusLabel = status === 'active' ? '<span style="color:var(--status-green-text)"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"/></svg></span> ' + tr('Active')
+      : '<span style="color:var(--text-muted)"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"/></svg></span> ' + tr('Stale');
     const statusAge = lastHeardMs ? (Date.now() - lastHeardMs) : Infinity;
 
     let explanation = '';
     if (status === 'active') {
-      explanation = 'Last heard ' + (lastHeardTime ? renderNodeTimestampHtml(lastHeardTime) : tr('unknown'));
+      explanation = tr('Last heard {time}', { time: lastHeardTime ? renderNodeTimestampHtml(lastHeardTime) : tr('unknown') });
     } else {
       const ageDays = Math.floor(statusAge / 86400000);
       const ageHours = Math.floor(statusAge / 3600000);
       const ageStr = ageDays >= 1 ? ageDays + 'd' : ageHours + 'h';
       const isInfra = role === 'repeater' || role === 'room';
       const reason = isInfra
-        ? 'repeaters and rooms flood-advertise every 47h by default (3-168h, or off)'
+        ? tr('repeaters and rooms flood-advertise every 47h by default (3-168h, or off)')
         : tr('companions only advertise when user initiates, this may be normal');
-      explanation = 'Not heard for ' + ageStr + ' — ' + reason;
+      explanation = tr('Not heard for {age}', { age: ageStr }) + ' — ' + reason;
     }
 
     return { status, statusLabel, statusTooltip, statusAge, explanation, roleColor, lastHeardMs, role };
@@ -516,7 +516,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // size in the node's adverts. The advert flags carry no capability bit:
     // ADV_FEAT1/ADV_FEAT2 are marked FUTURE (AdvertDataHelpers.h).
     if (n.hash_size && Number(n.hash_size) >= 2) {
-      html += ` <span class="badge multibyte-badge" title="Node sends multibyte path hashes (path byte of its adverts)">Multibyte: ${Number(n.hash_size)}-byte</span>`;
+      html += ` <span class="badge multibyte-badge" title="${tr('Node sends multibyte path hashes (path byte of its adverts)')}">${tr('Multibyte: {bytes}-byte', { bytes: Number(n.hash_size) })}</span>`;
     }
     if (n.hash_size_inconsistent) {
       html += ` <a href="#/nodes/${encodeURIComponent(n.public_key)}?section=node-packets" class="badge" style="background:var(--status-yellow);color:#000;font-size:10px;cursor:pointer;text-decoration:none"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> ${tr('variable hash size')}</a>`;
@@ -620,7 +620,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     [1, 2, 3].forEach(function(m) {
       if (countsByMode[m]) parts.push(m + '-byte: ' + countsByMode[m]);
     });
-    if (countsByMode[0]) parts.push('no hash size: ' + countsByMode[0]);
+    if (countsByMode[0]) parts.push(tr('no hash size') + ': ' + countsByMode[0]);
     return parts.length ? ' (' + parts.join(', ') + ')' : '';
   }
 
@@ -639,8 +639,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       var roleBadge = nb.role
         ? '<span class="badge" style="background:' + (ROLE_COLORS[nb.role] || 'var(--surface-2)') + ';color:#fff;font-size:10px">' + escapeHtml(tr(role)) + '</span>'
         : '<span class="text-muted">—</span>';
-      var scoreTitle = 'Observations: ' + nb.count + neighborModeText(nb.counts_by_mode);
-      if (nb.avg_snr != null) scoreTitle += ' · Avg SNR: ' + Number(nb.avg_snr).toFixed(1) + ' dB';
+      var scoreTitle = tr('Observations: {count}', { count: nb.count }) + neighborModeText(nb.counts_by_mode);
+      if (nb.avg_snr != null) scoreTitle += ' · ' + tr('Avg SNR:') + ' ' + Number(nb.avg_snr).toFixed(1) + ' dB';
       var distanceCell = nb.distance_km != null
         ? formatDistance(Number(nb.distance_km))
         : '<span class="text-muted">—</span>';
@@ -1061,10 +1061,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             return `<tr id="row-bridge-score" data-bridge-score="${b.toFixed(4)}"><td title="${btooltip}">${tr('Bridge score')} <span style="color:var(--text-muted);cursor:help" aria-label="${tr('help')}">ⓘ</span></td><td><span style="display:inline-block;vertical-align:middle;width:80px;height:8px;background:var(--bg-secondary,#333);border-radius:4px;overflow:hidden;margin-right:6px"><span style="display:block;width:${bbarWidth}%;height:100%;background:${bcolor}"></span></span><span style="color:${bcolor};font-weight:600">${bpct}%</span> <span style="color:var(--text-muted);font-size:11px;margin-left:4px">${blabel}</span></td></tr>`;
           })() : ''}
           ${(n.role === 'repeater' || n.role === 'room') && Array.isArray(n.transported_scopes) && n.transported_scopes.length ? `<tr id="row-transported-scopes"><td title="${tr('Distinct region scopes (transmissions.scope_name) of the non-advert packets whose path names this repeater by its full pubkey. Shows which regions\' traffic it has carried (#1751). Packets that only carry a 1-byte hop are excluded: that byte is shared by every node with the same pubkey prefix, so it cannot say which of them relayed (#1902).')}">${tr('Transported scopes')}</td><td><span style="display:inline-flex;flex-wrap:wrap;gap:3px;vertical-align:middle">${n.transported_scopes.map(sc => '<span class="badge">' + escapeHtml(String(sc)) + '</span>').join('')}</span></td></tr>` : ''}
-          ${'configured_scope' in n && n.configured_scope !== null ? `<tr id="row-configured-scope"><td title="Region scopes this node has CONFIGURED, confirmed via an observer /neighbors report (status=responded) — concrete evidence, distinct from observed default scope and transported scopes (#1865).${n.configured_scope_at ? ' Last confirmed ' + escapeHtml(String(n.configured_scope_at)) + '.' : ''}">${tr('Configured scope')} <span style="color:var(--status-green-text)" role="img" aria-label="${tr('confirmed')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check"/></svg></span></td><td>${n.configured_scope === '' ? '<span style="color:var(--text-muted)">' + tr('none configured') + '</span>' : `<code style="color:var(--link-color)">${escapeHtml(n.configured_scope)}</code>`}</td></tr>` : ''}
+          ${'configured_scope' in n && n.configured_scope !== null ? `<tr id="row-configured-scope"><td title="${tr('Region scopes this node has CONFIGURED, confirmed via an observer /neighbors report (status=responded) — concrete evidence, distinct from observed default scope and transported scopes (#1865).')}${n.configured_scope_at ? ' ' + tr('Last confirmed {time}.', { time: escapeHtml(String(n.configured_scope_at)) }) : ''}">${tr('Configured scope')} <span style="color:var(--status-green-text)" role="img" aria-label="${tr('confirmed')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check"/></svg></span></td><td>${n.configured_scope === '' ? '<span style="color:var(--text-muted)">' + tr('none configured') + '</span>' : `<code style="color:var(--link-color)">${escapeHtml(n.configured_scope)}</code>`}</td></tr>` : ''}
           <tr><td>${tr('First Seen')}</td><td>${renderNodeTimestampHtml(n.first_seen)}</td></tr>
-          <tr><td>${renderPacketCountLabel('fullNodePacketCountHelp')}</td><td>${formatNodeCount(stats.totalTransmissions || stats.totalPackets || n.advert_count || 0)}${stats.totalObservations && stats.totalObservations !== (stats.totalTransmissions || stats.totalPackets) ? ' <span class="text-muted" style="font-size:0.85em">(seen ' + formatNodeCount(stats.totalObservations) + '×)</span>' : ''}</td></tr>
-          <tr><td>Packets Today (UTC)</td><td>${formatNodeCount(stats.packetsToday || 0)}</td></tr>
+          <tr><td>${renderPacketCountLabel('fullNodePacketCountHelp')}</td><td>${formatNodeCount(stats.totalTransmissions || stats.totalPackets || n.advert_count || 0)}${stats.totalObservations && stats.totalObservations !== (stats.totalTransmissions || stats.totalPackets) ? ' <span class="text-muted" style="font-size:0.85em">(' + tr('seen {count}×', { count: formatNodeCount(stats.totalObservations) }) + ')</span>' : ''}</td></tr>
+          <tr><td>${tr('Packets Today (UTC)')}</td><td>${formatNodeCount(stats.packetsToday || 0)}</td></tr>
           ${renderNodePathLength(stats, true)}
           ${hasLoc ? `<tr><td>${tr('Location')}</td><td>${Number(n.lat).toFixed(5)}, ${Number(n.lon).toFixed(5)}</td></tr>` : ''}
           ${renderHashPrefix(n, true)}
@@ -1092,7 +1092,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
               return `<div class="node-activity-item">
                 <span class="node-activity-time">${renderNodeTimestampHtml(p.timestamp)}</span>
                 <span>${typeLabel}${detail}${hashSizeBadge}${obsBadge}${obs ? ' via ' + escapeHtml(obs) : ''}${signal}</span>
-                <a href="#/packets/${p.hash}" class="ch-analyze-link" style="margin-left:8px;font-size:0.8em">Analyze →</a>
+                <a href="#/packets/${p.hash}" class="ch-analyze-link" style="margin-left:8px;font-size:0.8em">${tr('Analyze')} →</a>
               </div>`;
             }).join('') : '<div class="text-muted">' + tr('None in this recent sample') + '</div>'}
             </div>`).join('')}
@@ -1101,8 +1101,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         </div>
 
         ${observers.length || relayObserverCount ? `<div class="node-full-card" id="node-observers">
-          <h4 title="Observers that received this node's own transmission off the air. An observer that only saw traffic relayed through this node is counted separately below. A 1-byte path hop is never taken as proof of who transmitted, because an unknown node can share that byte.">Heard By &mdash; direct (${observers.length} observer${observers.length === 1 ? '' : 's'})</h4>
-          ${observers.length ? '' : '<div class="text-muted" style="font-size:12px;padding:4px 0" title="Only flood-routed transmissions identify who was heard: a direct route removes the sender from the path before retransmitting (firmware Mesh.cpp, removeSelfFromPath), and an ambiguous relay hop, or any 1-byte hop, is left unattributed rather than guessed: an unknown node can share that byte. So an empty list is missing evidence, not proof of missing coverage.">' + tr('No observation proves a direct reception here, which is not the same as being out of range.') + '</div>'}
+          <h4 title="${tr('Observers that received this node\'s own transmission off the air. An observer that only saw traffic relayed through this node is counted separately below. A 1-byte path hop is never taken as proof of who transmitted, because an unknown node can share that byte.')}">${trn(observers.length, 'Heard By — direct ({count} observer)', 'Heard By — direct ({count} observers)')}</h4>
+          ${observers.length ? '' : '<div class="text-muted" style="font-size:12px;padding:4px 0" title="' + tr('Only flood-routed transmissions identify who was heard: a direct route removes the sender from the path before retransmitting (firmware Mesh.cpp, removeSelfFromPath), and an ambiguous relay hop, or any 1-byte hop, is left unattributed rather than guessed: an unknown node can share that byte. So an empty list is missing evidence, not proof of missing coverage.') + '">' + tr('No observation proves a direct reception here, which is not the same as being out of range.') + '</div>'}
           ${observers.length ? `<table class="data-table observer-sort-table" style="font-size:12px">
             <thead><tr>
               <th scope="col" data-sort-key="observer">${tr('Observer')}</th>
@@ -1247,7 +1247,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
                 } else {
                   neighbor = e.nodeAName || (e.nodeA || '').substring(0, 8);
                 }
-                var status = e.ambiguous ? (e.unresolved ? '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-question"/></svg> Unresolved' : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> Ambiguous') : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check-circle"/></svg> Resolved';
+                var status = e.ambiguous ? (e.unresolved ? '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-question"/></svg> ' + tr('Unresolved') : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> ' + tr('Ambiguous')) : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check-circle"/></svg> ' + tr('Resolved');
                 html += '<tr><td>' + escapeHtml(neighbor) + '</td><td>' + (e.score || 0).toFixed(3) + '</td><td>' + e.weight + '</td><td>' + (e.lastSeen || '').substring(0, 10) + '</td><td>' + (e.observers || []).length + '</td><td>' + status + '</td></tr>';
               });
               html += '</tbody></table>';
@@ -1260,7 +1260,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
               html += '<h5 style="margin:12px 0 4px">' + tr('Prefix Resolutions ({count})', { count: data.resolutions.length }) + '</h5>';
               data.resolutions.forEach(function (r) {
                 html += '<div style="border:1px solid var(--border);border-radius:4px;padding:8px;margin-bottom:6px;font-size:12px">';
-                html += '<b>Prefix: ' + escapeHtml(r.prefix) + '</b> → ';
+                html += '<b>' + tr('Prefix: {prefix}', { prefix: escapeHtml(r.prefix) }) + '</b> → ';
                 html += '<span style="color:var(--status-yellow)"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-warning"/></svg> ' + tr('Ambiguous') + '</span>';
                 if (r.ratio) html += ' (ratio=' + r.ratio.toFixed(1) + '×, threshold=' + r.thresholdApplied + '×)';
                 // Show disambiguation tier used (M4 resolveWithContext)
@@ -2158,7 +2158,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             ${renderTrafficShare(n)}
             <dt>${tr('First Seen')}</dt><dd>${renderNodeTimestampHtml(n.first_seen)}</dd>
             <dt>${renderPacketCountLabel('nodePacketCountHelp')}</dt><dd>${formatNodeCount(totalPackets)}</dd>
-            <dt>Packets Today (UTC)</dt><dd>${formatNodeCount(stats.packetsToday || 0)}</dd>
+            <dt>${tr('Packets Today (UTC)')}</dt><dd>${formatNodeCount(stats.packetsToday || 0)}</dd>
             ${renderNodePathLength(stats)}
             ${hasLoc ? `<dt>${tr('Location')}</dt><dd>${Number(n.lat).toFixed(5)}, ${Number(n.lon).toFixed(5)}</dd>` : ''}
             ${renderHashPrefix(n)}
@@ -2189,7 +2189,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
                   ${a.observation_count > 1 ? ' <span class="badge badge-obs"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-eye"/></svg> ' + a.observation_count + '</span>' : ''}
                   ${obs ? ' via ' + escapeHtml(obs) : ''}
                   ${advertSignal(a, n.public_key)}
-                  <br><a href="#/packets/${a.hash}" class="ch-analyze-link">Analyze →</a>
+                  <br><a href="#/packets/${a.hash}" class="ch-analyze-link">${tr('Analyze')} →</a>
                 </div>
               </div>`;
             }).join('') : '<div class="text-muted">' + tr('None in this recent sample') + '</div>'}
@@ -2199,8 +2199,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         </div>
 
         ${observers.length || relayObserverCount ? `<div class="node-detail-section">
-          <h4 title="Observers that received this node's own transmission off the air. A 1-byte path hop is never taken as proof of who transmitted, because an unknown node can share that byte.">Heard By &mdash; direct (${observers.length} observer${observers.length === 1 ? '' : 's'})</h4>
-          ${observers.length ? '' : '<div class="text-muted" style="font-size:12px;padding:4px 0" title="Only flood-routed transmissions identify who was heard: a direct route removes the sender from the path before retransmitting (firmware Mesh.cpp, removeSelfFromPath), and an ambiguous relay hop, or any 1-byte hop, is left unattributed rather than guessed: an unknown node can share that byte. So an empty list is missing evidence, not proof of missing coverage.">' + tr('No observation proves a direct reception here, which is not the same as being out of range.') + '</div>'}
+          <h4 title="${tr('Observers that received this node\'s own transmission off the air. A 1-byte path hop is never taken as proof of who transmitted, because an unknown node can share that byte.')}">${trn(observers.length, 'Heard By — direct ({count} observer)', 'Heard By — direct ({count} observers)')}</h4>
+          ${observers.length ? '' : '<div class="text-muted" style="font-size:12px;padding:4px 0" title="' + tr('Only flood-routed transmissions identify who was heard: a direct route removes the sender from the path before retransmitting (firmware Mesh.cpp, removeSelfFromPath), and an ambiguous relay hop, or any 1-byte hop, is left unattributed rather than guessed: an unknown node can share that byte. So an empty list is missing evidence, not proof of missing coverage.') + '">' + tr('No observation proves a direct reception here, which is not the same as being out of range.') + '</div>'}
           <div class="observer-list">
             ${observers.map(o => {
               const stats = [`${formatNodeCount(o.packetCount)} ${tr('pkts')}`];

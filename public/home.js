@@ -364,7 +364,7 @@
           <div class="mnc-metrics">
             <div class="mnc-metric">
               <div class="mnc-val">${stats.packetsToday ?? 0}</div>
-              <div class="mnc-lbl">Packets today (UTC)</div>
+              <div class="mnc-lbl">${tr('Packets today (UTC)')}</div>
             </div>
             <div class="mnc-metric">
               <div class="mnc-val">${obs.length}</div>
@@ -372,7 +372,7 @@
             </div>
             <div class="mnc-metric">
               <div class="mnc-val" style="color:${snrColor}">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div>
-              <div class="mnc-lbl">Direct SNR · ${snrLabel}</div>
+              <div class="mnc-lbl">${tr('Direct SNR')} · ${snrLabel}</div>
             </div>
             <div class="mnc-metric">
               <div class="mnc-val">${stats.avgHops != null ? Math.round(stats.avgHops) : '—'}</div>
@@ -455,7 +455,7 @@
       if (hoursAgo >= 0 && hoursAgo < 24) buckets[23 - hoursAgo]++;
     });
     const shown = buckets.reduce((a, b) => a + b, 0);
-    const label = !shown ? 'No packets in 24h' : (shown === 1 ? 'Last packet' : `Last ${shown} packets`) + ', by hour (24h)';
+    const label = !shown ? tr('No packets in 24h') : shown === 1 ? tr('Last packet, by hour (24h)') : tr('Last {count} packets, by hour (24h)', { count: shown });
     const max = Math.max(...buckets, 1);
     const bars = buckets.map(v => {
       const h = Math.max(2, Math.round((v / max) * 24));
@@ -472,10 +472,10 @@
       const el = document.getElementById('homeStats');
       if (!el) return;
       el.innerHTML = `
-        <div class="home-stat"><div class="val">${s.totalTransmissions ?? s.totalPackets ?? '—'}</div><div class="lbl" title="Distinct packets the server has loaded">Packets</div></div>
+        <div class="home-stat"><div class="val">${s.totalTransmissions ?? s.totalPackets ?? '—'}</div><div class="lbl" title="${tr('Distinct packets the server has loaded')}">${tr('Packets')}</div></div>
         <div class="home-stat"><div class="val">${s.totalNodes ?? '—'}</div><div class="lbl">${tr('Nodes')}</div></div>
         <div class="home-stat"><div class="val">${s.totalObservers ?? '—'}</div><div class="lbl">${tr('Observers')}</div></div>
-        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl" title="A packet that five observers heard counts five times">Receptions, 24h</div></div>
+        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl" title="${tr('A packet that five observers heard counts five times')}">${tr('Receptions, 24h')}</div></div>
       `;
     } catch {}
   }
@@ -522,10 +522,10 @@
         </div>
         <div class="health-body">
           <div class="health-metrics">
-            <div class="health-metric"><div class="val">${stats.packetsToday ?? '—'}</div><div class="lbl">Packets Today (UTC)</div></div>
+            <div class="health-metric"><div class="val">${stats.packetsToday ?? '—'}</div><div class="lbl">${tr('Packets Today (UTC)')}</div></div>
             <div class="health-metric"><div class="val">${observers.length}</div><div class="lbl">${tr('Observers')}</div></div>
             <div class="health-metric"><div class="val">${heard ? timeAgo(heard) : '—'}</div><div class="lbl">${tr('Last seen')}</div></div>
-            <div class="health-metric"><div class="val">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div><div class="lbl">Direct SNR · ${snrLabel}</div></div>
+            <div class="health-metric"><div class="val">${snrVal != null ? Number(snrVal).toFixed(1) + ' dB' : '—'}</div><div class="lbl">${tr('Direct SNR')} · ${snrLabel}</div></div>
             <div class="health-metric"><div class="val">${stats.avgHops != null ? Math.round(stats.avgHops) : '—'}</div><div class="lbl">${tr('Avg Hops')}</div></div>
           </div>
           ${observers.length ? `<div class="health-observers"><strong>${tr('Heard by:')}</strong> ${observers.map(o => escapeHtml(o.observer_name || o.observer_id)).join(', ')}</div>` : ''}
@@ -603,7 +603,7 @@
     const el = document.getElementById('homeJourney');
     if (!el) return;
     const nodes = [];
-    nodes.push({ name: data.from, meta: data.sent ? 'Sender' : 'Sender, relay or recipient' });
+    nodes.push({ name: data.from, meta: data.sent ? tr('Sender') : tr('Sender, relay or recipient') });
     if (data.observers && data.observers.length) {
       data.observers.forEach(o => nodes.push({ name: o, meta: tr('Observer') }));
     }

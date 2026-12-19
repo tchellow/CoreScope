@@ -118,13 +118,13 @@
       '<span><i style="background:var(--nq-cov-weak)"></i>' + tr('weak') + '</span>' +
       '<span><i style="background:var(--nq-cov-grey)"></i>' + tr('no signal') + '</span>' +
       (gapsAvailable() && showGaps && !mine ? '<span><i class="nq-cov-gap-swatch"></i>' + tr('driven, nothing received') + '</span>' : '') +
-      (cellsTruncated ? '<span>only the busiest cells shown, zoom in for all</span>' : '') +
+      (cellsTruncated ? '<span>' + tr('only the busiest cells shown, zoom in for all') + '</span>' : '') +
       '</div>';
   }
 
   function gapsBtnHtml() {
     return '<button id="rxGapsBtn" data-gaps="1"' + (showGaps ? ' class="active"' : '') + ' aria-pressed="' + (showGaps ? 'true' : 'false') + '"' +
-      ' title="Cells a companion drove through in this period without receiving anything. This is not proof of no coverage: at the edge of a node\'s range, another drive may well receive something. Packets whose last hop has a 1-byte hash are not stored: they do not say which node was heard.">' + tr('Nothing received') + '</button>';
+      ' title="' + tr('Cells a companion drove through in this period without receiving anything. This is not proof of no coverage: at the edge of a node\'s range, another drive may well receive something. Packets whose last hop has a 1-byte hash are not stored: they do not say which node was heard.') + '">' + tr('Nothing received') + '</button>';
   }
 
   // gapFillOpacity: denser hatch for cells driven through more often (1 / 2-3 / 4+ samples).
@@ -239,7 +239,7 @@
   function coverageNodesHtml(p) {
     var nodes = (p && p.nodes) || [];
     var head = '<div style="font-weight:600;margin-bottom:4px">' +
-      nodes.length + (p && p.nodes_truncated ? '+' : '') + (nodes.length === 1 ? ' node heard here' : ' nodes heard here') + '</div>';
+      trn(nodes.length, '{count} node heard here', '{count} nodes heard here', { count: nodes.length + (p && p.nodes_truncated ? '+' : '') }) + '</div>';
     if (!nodes.length) return head + '<div style="color:var(--text-muted)">n=' + (p ? p.count : 0) + '</div>';
     var rows = nodes.slice(0, COVERAGE_NODE_CAP).map(coverageNodeRow).join('');
     var more = (nodes.length > COVERAGE_NODE_CAP)

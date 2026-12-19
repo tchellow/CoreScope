@@ -2,6 +2,7 @@
 'use strict';
 // i18n.js defines tr()/trn(); sandboxes that load this file alone get English.
 var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(p, k) ? String(p[k]) : m; }) : s; };
+var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? one : other, Object.assign({ count: n }, p)); };
 
 /*
  * Centralized roles, thresholds, tile URLs, and UI constants.
@@ -682,7 +683,7 @@ var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, f
       var options = Array.from(select.options);
       var none = options.find(function (o) { return o.value === ''; });
       var all = none || options.find(function (o) { return hoursOf(o.value) >= kept; });
-      if (all) all.textContent = 'All data (up to ' + (kept < 48 ? Math.ceil(kept) + ' hours' : Math.ceil(kept / 24) + ' days') + ')';
+      if (all) all.textContent = tr('All data (up to {period})', { period: kept < 48 ? trn(Math.ceil(kept), '{count} hour', '{count} hours') : trn(Math.ceil(kept / 24), '{count} day', '{count} days') });
       options.forEach(function (o) {
         if (o === all || o.value === '' || hoursOf(o.value) <= kept) return;
         if (!o.selected) return o.remove();

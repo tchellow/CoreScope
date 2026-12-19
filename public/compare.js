@@ -138,13 +138,13 @@ if (typeof window !== 'undefined') {
     app.innerHTML = '<div class="compare-page">' +
       '<div class="page-header">' +
         '<a href="#/observers" class="btn-icon" title="' + tr('Back to Observers') + '" aria-label="' + tr('Back') + '">\u2190</a>' +
-        '<h2>\uD83D\uDD0D Observer Comparison</h2>' +
+        '<h2>\uD83D\uDD0D ' + tr('Observer Comparison') + '</h2>' +
         '<a href="' + escapeHtml(comparisonHash(fleetMode ? {} : { mode: 'fleet' })) + '">' +
-          (fleetMode ? 'Pairwise comparison' : 'Reference comparison') + '</a>' +
+          (fleetMode ? tr('Pairwise comparison') : tr('Reference comparison')) + '</a>' +
       '</div>' +
       '<nav data-role="compare-breadcrumbs" aria-label="' + tr('Compare breadcrumbs') + '" class="compare-breadcrumbs"></nav>' +
-      '<div id="compareControls" class="compare-controls"><div class="text-center text-muted" style="padding:20px">Loading observers\u2026</div></div>' +
-      (fleetMode ? '<section aria-label="Peer regions"><div id="compareRegions" class="region-filter-container"></div></section>' : '') +
+      '<div id="compareControls" class="compare-controls"><div class="text-center text-muted" style="padding:20px">' + tr('Loading observers\u2026') + '</div></div>' +
+      (fleetMode ? '<section aria-label="' + tr('Peer regions') + '"><div id="compareRegions" class="region-filter-container"></div></section>' : '') +
       '<div id="compareContent"></div>' +
     '</div>';
 
@@ -198,7 +198,7 @@ if (typeof window !== 'undefined') {
         runFleetComparison();
       } else if (isComparisonReady()) runComparison();
     } catch (e) {
-      if (ticket === requestID) controls.textContent = 'Error loading observers: ' + e.message;
+      if (ticket === requestID) controls.textContent = tr('Error loading observers: {message}', { message: e.message });
     }
   }
 
@@ -214,9 +214,9 @@ if (typeof window !== 'undefined') {
       }).join('');
 
     if (fleetMode) {
-      el.innerHTML = '<div class="compare-select-group"><label for="compareReference">Reference observer</label>' +
+      el.innerHTML = '<div class="compare-select-group"><label for="compareReference">' + tr('Reference observer') + '</label>' +
         '<select id="compareReference" class="compare-select">' + optionsHtml + '</select></div>' +
-        '<small>Choosing a reference pins it for future comparisons.</small>';
+        '<small>' + tr('Choosing a reference pins it for future comparisons.') + '</small>';
       var picker = document.getElementById('compareReference');
       picker.value = reference;
       picker.addEventListener('change', function () {
@@ -229,11 +229,11 @@ if (typeof window !== 'undefined') {
       });
       document.getElementById('compareContent').innerHTML =
         '<p role="status"></p><div class="analytics-table-scroll" hidden>' +
-        '<table class="data-table compare-table" aria-label="Reference comparison"><thead><tr>' +
+        '<table class="data-table compare-table" aria-label="' + tr('Reference comparison') + '"><thead><tr>' +
         ['Observer', 'Received', 'Shared', '% of reference', '% of peer', 'SNR Δ', 'SNR pairs'].map(function (label) {
-          return '<th scope="col">' + label + '</th>';
+          return '<th scope="col">' + tr(label) + '</th>';
         }).join('') + '</tr></thead><tbody></tbody></table>' +
-        '<small>SNR Δ is peer minus reference in dB. Each shared transmission with SNR at both receivers counts once. Each receiver\'s SNR is of the node it heard the packet from (the last hop), averaged over its receptions; the two receivers can hear different last hops, so SNR Δ compares the two receive sites, not one link.</small></div>';
+        '<small>' + tr('SNR Δ is peer minus reference in dB. Each shared transmission with SNR at both receivers counts once. Each receiver\'s SNR is of the node it heard the packet from (the last hop), averaged over its receptions; the two receivers can hear different last hops, so SNR Δ compares the two receive sites, not one link.') + '</small></div>';
       return;
     }
 
@@ -286,7 +286,7 @@ if (typeof window !== 'undefined') {
       updateBookmark({ a: selA, b: selB });
       if (!ready) {
         comparisonResult = null;
-        document.getElementById('compareContent').innerHTML = '<p role="status">Choose two different observers to compare their packets.</p>';
+        document.getElementById('compareContent').innerHTML = '<p role="status">' + tr('Choose two different observers to compare their packets.') + '</p>';
       }
       renderBreadcrumbs();
     }
@@ -343,16 +343,16 @@ if (typeof window !== 'undefined') {
     updateBookmark({ ref: reference, mode: reference ? null : 'fleet', region: RegionFilter.getRegionParam() || 'All' });
     table.parentElement.hidden = true;
     if (!reference || document.getElementById('compareReference').value !== reference) {
-      status.textContent = reference ? 'Reference observer unavailable. Choose another reference.' : 'Choose a reference to compare receivers.';
+      status.textContent = reference ? tr('Reference observer unavailable. Choose another reference.') : tr('Choose a reference to compare receivers.');
       return;
     }
-    status.textContent = 'Loading receiver comparison…';
+    status.textContent = tr('Loading receiver comparison…');
     try {
       var data = await api('/analytics/observer-comparison?ref=' + encodeURIComponent(reference) + RegionFilter.regionQueryString());
       if (ticket !== requestID) return;
       var names = indexFleetNames(data.peers, rosterNames);
-      status.textContent = observerLabel(obsName(reference), reference, names) + ' received ' + data.referenceTotal.toLocaleString() +
-        ' distinct transmissions in the last 24 hours.' + (data.peers.length ? '' : ' No other observers in the selected regions.');
+      status.textContent = trn(data.referenceTotal, '{name} received {count} distinct transmission in the last 24 hours.', '{name} received {count} distinct transmissions in the last 24 hours.', { name: observerLabel(obsName(reference), reference, names), count: data.referenceTotal.toLocaleString() }) +
+        (data.peers.length ? '' : ' ' + tr('No other observers in the selected regions.'));
       var body = table.tBodies[0];
       while (body.rows.length > data.peers.length) body.deleteRow(-1);
       function pct(shared, total) { return total ? (100 * shared / total).toFixed(1) + '%' : '—'; }
@@ -371,18 +371,18 @@ if (typeof window !== 'undefined') {
     } catch (e) {
       if (ticket !== requestID) return;
       if (e.status !== 429) {
-        status.textContent = 'Error loading receiver comparison: ' + e.message;
+        status.textContent = tr('Error loading receiver comparison: {message}', { message: e.message });
         return;
       }
-      status.innerHTML = 'The server is busy computing other reports. <button type="button" class="btn-secondary">Retry comparison</button>';
+      status.innerHTML = tr('The server is busy computing other reports.') + ' <button type="button" class="btn-secondary">' + tr('Retry comparison') + '</button>';
       var retry = status.querySelector('button');
       retry.onclick = function () { if (ticket === requestID) runFleetComparison(); };
       var seconds = Number(e.retryAfter);
       if (seconds > 0) {
         retry.disabled = true;
-        retry.textContent = 'Retry in ' + seconds + ' s';
+        retry.textContent = tr('Retry in {seconds} s', { seconds: seconds });
         fleetRetryTimer = setTimeout(function () {
-          retry.textContent = 'Retry comparison';
+          retry.textContent = tr('Retry comparison');
           retry.disabled = false;
         }, seconds * 1000);
       }
@@ -426,7 +426,7 @@ if (typeof window !== 'undefined') {
       currentView = 'summary';
       renderComparison();
     } catch (e) {
-      if (ticket === requestID) content.innerHTML = '<div class="text-muted" style="padding:40px">Error: ' + escapeHtml(e.message) + '</div>';
+      if (ticket === requestID) content.innerHTML = '<div class="text-muted" style="padding:40px">' + tr('Error: {message}', { message: escapeHtml(e.message) }) + '</div>';
     }
   }
 

@@ -367,7 +367,7 @@ window.ObserverDetailNaiveBanner = {
           <div class="stat-value">${(obs.packet_count || 0).toLocaleString()}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label" title="Reports in the last hour: a packet heard over two paths counts twice, and the observer's own transmissions count too">Reports/Hour</div>
+          <div class="stat-label" title="${tr('Reports in the last hour: a packet heard over two paths counts twice, and the observer\'s own transmissions count too')}">${tr('Reports/Hour')}</div>
           <div class="stat-value">${(obs.packetsLastHour || 0).toLocaleString()}</div>
         </div>
         <div class="stat-card">
@@ -375,7 +375,7 @@ window.ObserverDetailNaiveBanner = {
           <div class="stat-value" style="font-size:0.85em">${obs.first_seen ? new Date(obs.first_seen).toLocaleDateString() : '—'}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label" title="Last message of any kind from this observer: a status message or a packet">Last Message</div>
+          <div class="stat-label" title="${tr('Last message of any kind from this observer: a status message or a packet')}">${tr('Last Message')}</div>
           <div class="stat-value" style="font-size:0.85em">${obs.last_seen ? timeAgo(obs.last_seen) + '<br><span style="font-size:0.8em;color:var(--text-muted)">' + new Date(obs.last_seen).toLocaleString() + '</span>' : '—'}</div>
         </div>
         <div class="stat-card" data-testid="obs-stat-neighbors-report">
@@ -434,7 +434,7 @@ window.ObserverDetailNaiveBanner = {
         </div>
         <div class="chart-card" style="padding:12px">
           <h3 style="margin:0 0 4px;font-size:0.95em">${tr('Unique Nodes Heard')}</h3>
-          <div class="text-muted" style="font-size:12px;margin-bottom:8px">Heard directly, as in a node's Heard By: the last relay when its hash is at least 2 bytes and names one node, or an advert's sender with no hops.</div>
+          <div class="text-muted" style="font-size:12px;margin-bottom:8px">${tr('Heard directly, as in a node\'s Heard By: the last relay when its hash is at least 2 bytes and names one node, or an advert\'s sender with no hops.')}</div>
           <canvas id="obsNodesChart" role="img" aria-label="Unique nodes heard chart"></canvas>
         </div>
         <div class="chart-card" style="padding:12px">

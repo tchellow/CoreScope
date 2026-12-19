@@ -592,10 +592,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             <label for="mcHashLabels"><input type="checkbox" id="mcHashLabels"> ${tr('Hash prefix labels')}</label>
             <label for="mcMultiByte"><input type="checkbox" id="mcMultiByte"> ${tr('Multi-byte support')}</label>
             <label for="mcScopeOverlay" title="${tr('Colour repeater markers by their region-scope configuration')}"><input type="checkbox" id="mcScopeOverlay"> ${tr('Scope config colours')}</label>
-            <label for="mcEstimated" title="Repeaters that never sent an advert, placed from where mobile companions heard them. Dashed circle = uncertainty. Hidden when filtering for past foreign adverts or excluding repeaters. Independent of area, region and last-heard filters."><input type="checkbox" id="mcEstimated"> ${tr('Estimated positions')} <span class="mc-est-legend" aria-hidden="true">≈</span></label>
+            <label for="mcEstimated" title="${tr('Repeaters that never sent an advert, placed from where mobile companions heard them. Dashed circle = uncertainty. Hidden when filtering for past foreign adverts or excluding repeaters. Independent of area, region and last-heard filters.')}"><input type="checkbox" id="mcEstimated"> ${tr('Estimated positions')} <span class="mc-est-legend" aria-hidden="true">≈</span></label>
             <label id="mcGeoFilterLabel" for="mcGeoFilter" style="display:none"><input type="checkbox" id="mcGeoFilter"> ${tr('Mesh live area')}</label>
           </fieldset>
-          ${linkedFilters ? '<div><span id="mcLinkedNodeSelection"></span> <button type="button" id="mcClearLinkedFilters" class="btn btn-sm">Clear linked filters</button></div>' : ''}
+          ${linkedFilters ? '<div><span id="mcLinkedNodeSelection"></span> <button type="button" id="mcClearLinkedFilters" class="btn btn-sm">' + tr('Clear linked filters') + '</button></div>' : ''}
           <div id="mapAreaFilter"></div>
           <fieldset class="mc-section">
             <legend class="mc-label">${tr('Status')}</legend>
@@ -646,7 +646,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
               <option value="24h">${tr('24 hours')}</option>
               <option value="7d">${tr('7 days')}</option>
               <option value="30d" selected>${tr('30 days')}</option>
-              <option value="all">All time</option>
+              <option value="all">${tr('All time')}</option>
             </select>
           </fieldset>
           <fieldset class="mc-section">
@@ -954,7 +954,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       history.replaceState(history.state, '', URLState.updateHashParams({ area: nextArea }, location.hash));
     }
     if (linkedFilters) {
-      document.getElementById('mcLinkedNodeSelection').textContent = linkedIata ? 'Observer IATA · ' + linkedIata.split(',').join(', ') : 'Linked filters';
+      document.getElementById('mcLinkedNodeSelection').textContent = linkedIata ? tr('Observer IATA') + ' · ' + linkedIata.split(',').join(', ') : tr('Linked filters');
       document.getElementById('mcClearLinkedFilters').onclick = () => {
         location.hash = URLState.updateHashParams({ iata: null, area: null, lastHeard: null }, location.hash);
       };
@@ -1728,10 +1728,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         const rc = roleCounts[role] || { active: 0, stale: 0 };
         const isInfra = role === 'repeater' || role === 'room';
         const thresh = isInfra ? '72h' : '24h';
-        const activeTip = 'Active \u2014 heard within the last ' + thresh;
-        const staleTip = 'Stale \u2014 not heard for over ' + thresh;
-        countStr = `(<span title="${activeTip}">${rc.active} active</span>, ` +
-          `<span title="${staleTip}">${rc.stale} stale</span>)`;
+        const activeTip = tr('Active — heard within the last {window}', { window: thresh });
+        const staleTip = tr('Stale — not heard for over {window}', { window: thresh });
+        countStr = `(<span title="${activeTip}">${tr('{count} active', { count: rc.active })}</span>, ` +
+          `<span title="${staleTip}">${tr('{count} stale', { count: rc.stale })}</span>)`;
       }
       lbl.innerHTML = `<input type="checkbox" id="${cbId}" data-role="${role}" ${filters[role] ? 'checked' : ''}> <span style="color:${ROLE_COLORS[role]};font-weight:600;" aria-hidden="true">${shape}</span> ${tr(ROLE_LABELS[role])} <span style="color:var(--text-muted)">${countStr}</span>`;
       lbl.querySelector('input').addEventListener('change', e => {
@@ -2316,7 +2316,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       if (c.evidence && c.evidence.perHop) {
         for (var j = 0; j < c.evidence.perHop.length; j++) {
           var h = c.evidence.perHop[j];
-          html += '<div>Hop ' + (j+1) + ': ' + h.prefix + ' (×' + h.candidatesConsidered + ')' + (h.edgeWeight == null ? '' : ' w=' + h.edgeWeight.toFixed(2));
+          html += '<div>' + tr('Hop {n}', { n: j + 1 }) + ': ' + h.prefix + ' (×' + h.candidatesConsidered + ')' + (h.edgeWeight == null ? '' : ' w=' + h.edgeWeight.toFixed(2));
           if (h.alternatives && h.alternatives.length > 0) {
             html += ' <span style="color:var(--text-muted);">[+' + h.alternatives.length + ' alt]</span>';
           }

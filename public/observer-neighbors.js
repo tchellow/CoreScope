@@ -60,8 +60,8 @@ window.ObserverNeighbors = (function () {
     var n = Number(secs);
     if (secs == null || !isFinite(n) || n < 0) return '—';
     var t = Date.parse(receivedAt);
-    if (isNaN(t)) return dur(n * 1000) + ' before report';
-    return '<span title="' + esc(dur(n * 1000)) + ' before the report">' + ago(nowMs - t + n * 1000) + '</span>';
+    if (isNaN(t)) return tr('{time} before report', { time: dur(n * 1000) });
+    return '<span title="' + esc(tr('{time} before the report', { time: dur(n * 1000) })) + '">' + ago(nowMs - t + n * 1000) + '</span>';
   }
 
   // detailHtml: the report as a table for the observer page, "" without one.

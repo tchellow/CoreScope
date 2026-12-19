@@ -150,13 +150,13 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
   function mobileGroup(m, pubkey) {
     if (!m) return '';
-    const parts = [m.receptions + ' reception' + (m.receptions === 1 ? '' : 's'), m.receivers + ' receiver' + (m.receivers === 1 ? '' : 's')];
-    if (m.medianSnr != null) parts.push('median ' + dbText(m.medianSnr));
-    if (m.maxDistanceKm != null) parts.push('furthest ' + Number(m.maxDistanceKm).toFixed(1) + ' km');
-    return '<details class="na-heard-mobile"><summary>Mobile receptions (' + m.receptions + ')</summary>' +
+    const parts = [trn(m.receptions, '{count} reception', '{count} receptions'), trn(m.receivers, '{count} receiver', '{count} receivers')];
+    if (m.medianSnr != null) parts.push(tr('median {value}', { value: dbText(m.medianSnr) }));
+    if (m.maxDistanceKm != null) parts.push(tr('furthest {value}', { value: Number(m.maxDistanceKm).toFixed(1) + ' km' }));
+    return '<details class="na-heard-mobile"><summary>' + tr('Mobile receptions ({count})', { count: m.receptions }) + '</summary>' +
       '<div class="na-heard-mobile-row">' + escapeHtml(parts.join(' · ')) +
-      ' · <a href="#/nodes/' + encodeURIComponent(pubkey) + '/reach">Reach</a></div>' +
-      '<div class="analytics-chart-desc">Phones with a companion radio that heard this node directly. Not part of the stats above.</div>' +
+      ' · <a href="#/nodes/' + encodeURIComponent(pubkey) + '/reach">' + tr('Reach') + '</a></div>' +
+      '<div class="analytics-chart-desc">' + tr('Phones with a companion radio that heard this node directly. Not part of the stats above.') + '</div>' +
       '</details>';
   }
 
@@ -177,33 +177,31 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const peak = Math.max(...bins);
     const rows = total ? bins.map((count, i) => {
       const lower = min + (i - 1) * step;
-      let interval = lower + ' to under ' + (lower + step);
-      if (i === 0) interval = 'Below ' + min;
-      if (i === bins.length - 1) interval = max + ' and above';
+      let interval = tr('{low} to under {high}', { low: lower, high: lower + step });
+      if (i === 0) interval = tr('Below {value}', { value: min });
+      if (i === bins.length - 1) interval = tr('{value} and above', { value: max });
       return `<tr><th scope="row">${interval}</th><td><div class="na-snr-count"><span aria-hidden="true" style="width:${100 * count / peak}%"></span>${count}</div></td></tr>`;
     }).join('') : '';
-    const summary = total ? total + (total === 1 ? ' sample' : ' samples') + ' in this window.' : 'No direct SNR samples in this window.';
-    return `<section class="na-snr" aria-labelledby="naSnrTitle"><h5 id="naSnrTitle">Direct SNR distribution</h5>
-      <p class="analytics-chart-desc">${summary} CoreScope keeps recent direct receptions per fixed observer. The chart shows up to the 500 newest retained SNR readings in the selected window.</p>
-      ${rows ? `<table tabindex="0" aria-labelledby="naSnrTitle"><thead><tr><th scope="col">SNR interval (dB)</th><th scope="col">Samples</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    const summary = total ? trn(total, '{count} sample in this window.', '{count} samples in this window.') : tr('No direct SNR samples in this window.');
+    return `<section class="na-snr" aria-labelledby="naSnrTitle"><h5 id="naSnrTitle">${tr('Direct SNR distribution')}</h5>
+      <p class="analytics-chart-desc">${summary} ${tr('CoreScope keeps recent direct receptions per fixed observer. The chart shows up to the 500 newest retained SNR readings in the selected window.')}</p>
+      ${rows ? `<table tabindex="0" aria-labelledby="naSnrTitle"><thead><tr><th scope="col">${tr('SNR interval (dB)')}</th><th scope="col">${tr('Samples')}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
     </section>`;
   }
 
   function heardByHtml(data, opts) {
     const pubkey = opts.pubkey;
     const rows = data.heardBy || [];
-    const nodeLink = '<a href="#/nodes/' + encodeURIComponent(pubkey) + '?section=node-observers">Heard By, direct</a>';
+    const nodeLink = '<a href="#/nodes/' + encodeURIComponent(pubkey) + '?section=node-observers">' + tr('Heard By, direct') + '</a>';
     let body;
     if (!rows.length) {
-      body = '<div class="na-heard-empty">No observer heard this node directly in this window. ' +
-        'Only a zero-hop advert or a flood packet whose last hop names this node with 2 or more bytes, shared with no other node, proves who was heard. ' +
-        'An empty list is missing evidence, not proof of missing coverage.</div>';
+      body = '<div class="na-heard-empty">' + tr('No observer heard this node directly in this window. Only a zero-hop advert or a flood packet whose last hop names this node with 2 or more bytes, shared with no other node, proves who was heard. An empty list is missing evidence, not proof of missing coverage.') + '</div>';
     } else {
       const withChange = rows.some(r => r.recentMedianSnr != null);
       body = '<div class="analytics-table-scroll"><table class="na-heard-table">' +
-        '<thead><tr><th scope="col">Observer</th><th scope="col" class="num">Receptions</th>' +
-        '<th scope="col">SNR, -20 to +20 dB (bar p10 to p90, dot median)</th><th scope="col" class="num">Median</th>' +
-        (withChange ? '<th scope="col" class="num" title="Median of the last 24 h minus the median of the rest of the window">24 h change</th>' : '') +
+        '<thead><tr><th scope="col">' + tr('Observer') + '</th><th scope="col" class="num">' + tr('Receptions') + '</th>' +
+        '<th scope="col">' + tr('SNR, -20 to +20 dB (bar p10 to p90, dot median)') + '</th><th scope="col" class="num">' + tr('Median') + '</th>' +
+        (withChange ? '<th scope="col" class="num" title="' + tr('Median of the last 24 h minus the median of the rest of the window') + '">' + tr('24 h change') + '</th>' : '') +
         '</tr></thead><tbody>' +
         rows.map((r, i) => {
           const c = changeCell(r.recentMedianSnr, r.earlierMedianSnr);
@@ -216,10 +214,10 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             '</tr>';
         }).join('') +
         '</tbody></table></div>' +
-        (rows.length > HEARD_ROWS ? '<button type="button" class="na-heard-showall" data-action="heard-show-all">Show all ' + rows.length + '</button>' : '');
+        (rows.length > HEARD_ROWS ? '<button type="button" class="na-heard-showall" data-action="heard-show-all">' + tr('Show all {count}', { count: rows.length }) + '</button>' : '');
     }
     return body +
-      '<div class="analytics-chart-desc">Same evidence as the node page’s ' + nodeLink + ' table.</div>' +
+      '<div class="analytics-chart-desc">' + tr('Same evidence as the node page’s {link} table.', { link: nodeLink }) + '</div>' +
       snrDistributionHtml(data.snrTrend) +
       mobileGroup(data.mobileReceptions, pubkey);
   }
@@ -285,22 +283,22 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
           <div class="analytics-stat-card">
             <div class="analytics-stat-label">${tr('Signal Grade')}</div>
             <div class="analytics-stat-value" style="color:${grade.color || GRADE_COLORS[grade.text] || 'var(--text)'}">${grade.text}</div>
-            <div class="analytics-stat-desc">From the median SNR of each observer that heard this node directly; each observer counts once</div>
+            <div class="analytics-stat-desc">${tr('From the median SNR of each observer that heard this node directly; each observer counts once')}</div>
           </div>
           <div class="analytics-stat-card">
             <div class="analytics-stat-label">${tr('Packets / Day')}</div>
             <div class="analytics-stat-value">${rateText(s.avgPacketsPerDay)}</div>
-            <div class="analytics-stat-desc">Packets linked to this node per day: sent, relayed or addressed to it</div>
+            <div class="analytics-stat-desc">${tr('Packets linked to this node per day: sent, relayed or addressed to it')}</div>
           </div>
           <div class="analytics-stat-card">
             <div class="analytics-stat-label">${tr('Observers')}</div>
             <div class="analytics-stat-value">${s.uniqueObservers}</div>
-            <div class="analytics-stat-desc">Fixed observers that heard this node directly</div>
+            <div class="analytics-stat-desc">${tr('Fixed observers that heard this node directly')}</div>
           </div>
           <div class="analytics-stat-card">
-            <div class="analytics-stat-label">Forwarded</div>
+            <div class="analytics-stat-label">${tr('Forwarded')}</div>
             <div class="analytics-stat-value">${s.forwardedCertain != null ? Number(s.forwardedCertain) : '—'}</div>
-            <div class="analytics-stat-desc">Packets an observer saw this node relay (its hop prefix is unique and at least the pathTrust size), a lower bound${s.forwardedPerDay != null ? ', ' + rateText(s.forwardedPerDay) + ' per day' : ''}</div>
+            <div class="analytics-stat-desc">${tr('Packets an observer saw this node relay (its hop prefix is unique and at least the pathTrust size), a lower bound')}${s.forwardedPerDay != null ? ', ' + tr('{value} per day', { value: rateText(s.forwardedPerDay) }) : ''}</div>
           </div>
           <div class="analytics-stat-card">
             <div class="analytics-stat-label">${tr('Longest Silence')}</div>
@@ -312,22 +310,22 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         <div class="analytics-charts">
           <div class="analytics-chart-card full">
             <h4>${tr('Activity Timeline')}</h4>
-            <div class="analytics-chart-desc">Packet count per time bucket. Certain: can only be this node. Uncertain: linked to this node, for example addressed to it, without proof that it transmitted the packet.</div>
+            <div class="analytics-chart-desc">${tr('Packet count per time bucket. Certain: can only be this node. Uncertain: linked to this node, for example addressed to it, without proof that it transmitted the packet.')}</div>
             <canvas id="activityChart" role="img" aria-label="${tr('Activity timeline chart')}"></canvas>
           </div>
           <div class="analytics-chart-card full" id="heardByCard">
-            <h4>Heard by observers</h4>
-            <div class="analytics-chart-desc">Fixed observers that received this node's own transmissions in this window, with the spread of their SNR. Relayed copies are left out: they measure the relay, not this node.</div>
+            <h4>${tr('Heard by observers')}</h4>
+            <div class="analytics-chart-desc">${tr('Fixed observers that received this node\'s own transmissions in this window, with the spread of their SNR. Relayed copies are left out: they measure the relay, not this node.')}</div>
             <div id="heardByBody">${heardByHtml(data, { pubkey: n.public_key })}</div>
           </div>
           <div class="analytics-chart-card">
             <h4>${tr('Packet Types')}</h4>
-            <div class="analytics-chart-desc">Types of the packets linked to this node: sent, relayed or addressed to it</div>
+            <div class="analytics-chart-desc">${tr('Types of the packets linked to this node: sent, relayed or addressed to it')}</div>
             <canvas id="packetTypeChart" role="img" aria-label="${tr('Packet types chart')}"></canvas>
           </div>
           <div class="analytics-chart-card">
             <h4>${tr('Hop Distribution')}</h4>
-            <div class="analytics-chart-desc">Path length of the packets linked to this node. 0 means direct</div>
+            <div class="analytics-chart-desc">${tr('Path length of the packets linked to this node. 0 means direct')}</div>
             <canvas id="hopChart" role="img" aria-label="${tr('Hop distribution chart')}"></canvas>
           </div>
           <div class="analytics-chart-card full">
@@ -342,7 +340,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
             <div id="batteryEmpty" style="display:none;padding:20px;text-align:center;color:var(--text-muted);font-size:12px">${tr('No battery telemetry recorded for this node in this window.')}</div>
           </div>
           <div class="analytics-chart-card full">
-            <h4>Activity Heatmap (UTC)</h4>
+            <h4>${tr('Activity Heatmap (UTC)')}</h4>
             <div class="analytics-chart-desc">${tr('Hour-by-hour activity grid — darker = more packets in that slot')}</div>
             <div id="heatmapGrid" class="analytics-heatmap"></div>
           </div>

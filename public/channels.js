@@ -303,7 +303,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         </div>
         <div class="ch-node-panel-body">
           <div class="ch-node-field" style="color:var(--text-muted)">${sameName(name) > 1
-            ? (sameName(name) >= 10 ? '10 or more' : sameName(name)) + ' nodes are named this; a channel message does not say which one sent it.'
+            ? tr('{count} nodes are named this; a channel message does not say which one sent it.', { count: sameName(name) >= 10 ? tr('10 or more') : sameName(name) })
             : tr('No node record found — this sender has only been seen in channel messages, not via adverts.')}</div>
         </div>`;
       _focusTrapCleanup = trapFocus(panel);
@@ -838,7 +838,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // Compare as times: the same instant can arrive as ...44Z and ...44.000Z.
     if (!first || !msg.timestamp || first === msgTimeMs(msg.timestamp)) return label;
     var d = new Date(first);
-    return '<span title="Last heard; first heard ' + escapeHtml(d.toLocaleString()) + '">' + label + '</span>';
+    return '<span title="' + escapeHtml(tr('Last heard; first heard {time}', { time: d.toLocaleString() })) + '">' + label + '</span>';
   }
   window._channelsMessageTimeHtmlForTest = messageTimeHtml;
 
@@ -905,8 +905,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     if (msg.snr !== null && msg.snr !== undefined) parts.push('SNR ' + escapeHtml(String(msg.snr)) + ' dB');
     if (!parts.length) return [];
     if (!msg.observer) return parts;
-    return ['<span title="Reception at ' + escapeHtml(msg.observer) + '; other observers can differ">' +
-      parts.join(' · ') + ' at ' + escapeHtml(msg.observer) + '</span>'];
+    return ['<span title="' + escapeHtml(tr('Reception at {observer}; other observers can differ', { observer: msg.observer })) + '">' +
+      tr('{values} at {observer}', { values: parts.join(' · '), observer: escapeHtml(msg.observer) }) + '</span>'];
   }
   window._channelsMeasuredAtHtmlForTest = measuredAtHtml;
   window._channelsPathHopsForTest = pathHops;
@@ -2505,8 +2505,8 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
       const meta = [];
       meta.push(messageTimeHtml(msg, date + ' ' + time));
-      if (msg.repeats > 1) meta.push(`${msg.repeats}× heard`);
-      if (msg.observers?.length > 1) meta.push(`<span title="${escapeHtml(msg.observers.join(', '))}">${msg.observers.length} observers</span>`);
+      if (msg.repeats > 1) meta.push(tr('{count}× heard', { count: msg.repeats }));
+      if (msg.observers?.length > 1) meta.push(`<span title="${escapeHtml(msg.observers.join(', '))}">${trn(msg.observers.length, '{count} observer', '{count} observers')}</span>`);
       meta.push.apply(meta, measuredAtHtml(msg));
       // Cast first: 0, missing or non-numeric all mean the packet encodes no size.
       const hs = Number(msg.path_hash_size) || 0;

@@ -277,7 +277,7 @@ function load(hash) {
     assert(urls.length > 0 && urls.every((u) => u === want),
       JSON.stringify(region + area) + ': every hash-sizes request is ' + want + ' (got ' + JSON.stringify(urls) + ')');
   }
-  assert(!/requires reflashing/.test(SRC) && /set path\.hash\.mode 1<\/code> for 2-byte/.test(SRC),
+  assert(!/requires reflashing/.test(SRC) && (/set path\.hash\.mode 1<\/code> for 2-byte/.test(SRC) || (/'<code>set path\.hash\.mode 1<\/code>'/.test(SRC) && /\{example\} for 2-byte/.test(SRC))),
     'the Prefix Tool hash size note names the CLI command and its 2-byte value (firmware docs/cli_commands.md)');
 
   console.log(`\n${passed} passed, ${failed} failed`);
