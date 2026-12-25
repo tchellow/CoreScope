@@ -147,6 +147,12 @@
     return svg;
   }
 
+  // The RF endpoint returns zero-filled statistics even when a metric has no samples.
+  function hasSignalSamples(values) {
+    if (Array.isArray(values)) return values.length > 0; // Legacy raw values, including [0].
+    return Array.isArray(values?.bins) && values.bins.some(bin => bin.count > 0);
+  }
+
   function histogram(data, bins, color, w = 800, h = 180) {
     // Support pre-computed histogram from server { bins: [{x, w, count}], min, max }
     if (data && data.bins && Array.isArray(data.bins)) {
@@ -157,7 +163,7 @@
     // Legacy: raw values array
     const values = data;
     const min = Math.min(...values), max = Math.max(...values);
-    const step = (max - min) / bins;
+    const step = (max === min ? 1 : max - min) / bins;
     const buckets = Array(bins).fill(0);
     const labels = [];
     for (let i = 0; i < bins; i++) labels.push((min + step * i).toFixed(1));
@@ -370,23 +376,23 @@
       const rqs = RegionFilter.regionQueryString(); // "&region=..." or ""
       const aqs = AreaFilter.areaQueryString();     // "&area=..." or ""
       // Time window picker (#842) — append &window=… when set.
-      // NOTE: only the three window-aware endpoints (rf/topology/channels)
-      // receive ?window=…; hash-sizes and hash-collisions are about node
-      // identity / hash-byte distribution and intentionally span all data.
+      // NOTE: hash-collisions gets no ?window=…: collisions are about node
+      // identity and span all data. hash-sizes gets it for its packet counts
+      // (#2731); its per-repeater sizes still span all data.
       const twEl = document.getElementById('analyticsTimeWindow');
       const twVal = twEl ? twEl.value : '';
       const tws = twVal ? '&window=' + encodeURIComponent(twVal) : '';
-      // hash-sizes / hash-collisions: region + area, no window
+      // hash-collisions: region + area, no window
       const baseQS = (rqs + aqs).slice(1);
       const sepBase = baseQS ? '?' + baseQS : '';
-      // rf / topology: region + area + window
+      // rf / topology / hash-sizes: region + area + window
       const windowedQS = (rqs + aqs + tws).slice(1);
       const sepWin = windowedQS ? '?' + windowedQS : '';
       // channels: region + window (no area per original PR intent)
       const chanQS = (rqs + tws).slice(1);
       const sepChan = chanQS ? '?' + chanQS : '';
       const [hashData, rfData, topoData, chanData, collisionData, airtimeData] = await Promise.all([
-        api('/analytics/hash-sizes' + sepBase, { ttl: CLIENT_TTL.analyticsRF }),
+        api('/analytics/hash-sizes' + sepWin, { ttl: CLIENT_TTL.analyticsRF }),
         api('/analytics/rf' + sepWin, { ttl: CLIENT_TTL.analyticsRF }),
         api('/analytics/topology' + sepWin, { ttl: CLIENT_TTL.analyticsRF }),
         api('/analytics/channels' + sepChan, { ttl: CLIENT_TTL.analyticsRF }),
@@ -465,16 +471,22 @@
   // ===================== OVERVIEW =====================
   function renderOverview(el, d) {
     const rf = d.rfData, topo = d.topoData, ch = d.chanData, hs = d.hashData;
+    // Only fall back to reports when the hash count is missing. Zero is valid.
+    const showReports = rf.totalTransmissions == null && rf.totalAllPackets != null;
+    const count = value => Number.isFinite(value) ? value.toLocaleString() : '—';
+    const hasSnr = hasSignalSamples(rf.snrValues);
+    const hasRssi = hasSignalSamples(rf.rssiValues);
     el.innerHTML = `
+      <p class="text-muted mb-8">${tr('These counts come from observer reports, which can share a packet hash or have none. Repeater firmware counters can include traffic observers missed.')}</p>
       <div class="stats-grid">
         <div class="stat-card">
-          <div class="stat-value">${(rf.totalTransmissions || rf.totalAllPackets || rf.totalPackets).toLocaleString()}</div>
-          <div class="stat-label">${tr('Total Transmissions')}</div>
+          <div class="stat-value">${count(showReports ? rf.totalAllPackets : rf.totalTransmissions)}</div>
+          <div class="stat-label">${showReports ? tr('Observer reports') : tr('Distinct packet hashes')}</div>
           <div class="stat-spark">${sparkSvg(rf.packetsPerHour.map(h=>h.count), 'var(--accent)')}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${rf.totalPackets.toLocaleString()}</div>
-          <div class="stat-label">${tr('Observations with Signal')}</div>
+          <div class="stat-value">${count(rf.totalPackets)}</div>
+          <div class="stat-label">${tr('Reports with SNR')}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${topo.uniqueNodes}</div>
@@ -482,14 +494,14 @@
           <div class="stat-detail">${tr('whole network')}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${sf(rf.snr.avg, 1)} dB</div>
+          <div class="stat-value">${hasSnr ? `${sf(rf.snr.avg, 1)} dB` : '—'}</div>
           <div class="stat-label">${tr('Avg Receive SNR')}</div>
-          <div class="stat-detail">${tr('{min} to {max}', { min: sf(rf.snr.min, 1), max: sf(rf.snr.max, 1) })}</div>
+          <div class="stat-detail">${hasSnr ? tr('{min} to {max}', { min: sf(rf.snr.min, 1), max: sf(rf.snr.max, 1) }) : tr('No SNR readings')}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${sf(rf.rssi.avg, 0)} dBm</div>
+          <div class="stat-value">${hasRssi ? `${sf(rf.rssi.avg, 0)} dBm` : '—'}</div>
           <div class="stat-label">${tr('Avg RSSI')}</div>
-          <div class="stat-detail">${tr('{min} to {max}', { min: rf.rssi.min, max: rf.rssi.max })}</div>
+          <div class="stat-detail">${hasRssi ? tr('{min} to {max}', { min: rf.rssi.min, max: rf.rssi.max }) : tr('No RSSI readings')}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${sf(topo.avgHops, 1)}</div>
@@ -682,36 +694,32 @@
   }
 
   // ===================== RF / SIGNAL =====================
-  function renderRF(el, rf) {
-    const snrHist = histogram(rf.snrValues, 20, statusGreen());
-    const rssiHist = histogram(rf.rssiValues, 20, accentColor());
+  function renderSignalDistribution(values, stats, color, { name, unit, decimals }) {
+    if (!hasSignalSamples(values)) return `<p class="text-muted">${tr('No {name} readings in this window.', { name })}</p>`;
+    const format = value => decimals ? sf(value, decimals) : value;
+    return `${histogram(values, 20, color).svg}
+      <div class="rf-stats">
+        <span>${tr('Min:')} <strong>${format(stats.min)} ${unit}</strong></span>
+        <span>${tr('Mean:')} <strong>${sf(stats.avg, decimals)} ${unit}</strong></span>
+        <span>${tr('Median:')} <strong>${format(stats.median)} ${unit}</strong></span>
+        <span>${tr('Max:')} <strong>${format(stats.max)} ${unit}</strong></span>
+        <span>σ: <strong>${sf(stats.stddev, 1)} ${unit}</strong></span>
+      </div>`;
+  }
 
+  function renderRF(el, rf) {
     el.innerHTML = `
       <p class="text-muted rf-scope-note">${tr('Observer reception: every value is an observer receiving the last transmitter of a packet (last hop → observer). It is not the signal of the node that sent the packet.')}</p>
       <div class="analytics-row">
         <div class="analytics-card flex-1">
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-cell-signal-high"/></svg> ${tr('SNR Distribution')}</h3>
           <p class="text-muted">${tr('Signal-to-Noise Ratio (higher = cleaner signal)')}</p>
-          ${snrHist.svg}
-          <div class="rf-stats">
-            <span>${tr('Min:')} <strong>${sf(rf.snr.min, 1)} dB</strong></span>
-            <span>${tr('Mean:')} <strong>${sf(rf.snr.avg, 1)} dB</strong></span>
-            <span>${tr('Median:')} <strong>${sf(rf.snr.median, 1)} dB</strong></span>
-            <span>${tr('Max:')} <strong>${sf(rf.snr.max, 1)} dB</strong></span>
-            <span>σ: <strong>${sf(rf.snr.stddev, 1)} dB</strong></span>
-          </div>
+          ${renderSignalDistribution(rf.snrValues, rf.snr, statusGreen(), { name: 'SNR', unit: 'dB', decimals: 1 })}
         </div>
         <div class="analytics-card flex-1">
           <h3><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-broadcast"/></svg> ${tr('RSSI Distribution')}</h3>
           <p class="text-muted">${tr('Received Signal Strength (closer to 0 = stronger)')}</p>
-          ${rssiHist.svg}
-          <div class="rf-stats">
-            <span>${tr('Min:')} <strong>${rf.rssi.min} dBm</strong></span>
-            <span>${tr('Mean:')} <strong>${sf(rf.rssi.avg, 0)} dBm</strong></span>
-            <span>${tr('Median:')} <strong>${rf.rssi.median} dBm</strong></span>
-            <span>${tr('Max:')} <strong>${rf.rssi.max} dBm</strong></span>
-            <span>σ: <strong>${sf(rf.rssi.stddev, 1)} dBm</strong></span>
-          </div>
+          ${renderSignalDistribution(rf.rssiValues, rf.rssi, accentColor(), { name: 'RSSI', unit: 'dBm', decimals: 0 })}
         </div>
       </div>
 
@@ -1589,7 +1597,7 @@
             const maxRepeaters = Math.max(dr[1] || 0, dr[2] || 0, dr[3] || 0, 1);
             const colors = { 1: '#ef4444', 2: '#22c55e', 3: '#3b82f6' };
             return `<h4 style="margin:16px 0 4px">${tr('By Repeaters')}</h4>
-              <p class="text-muted">${tr('{count} unique repeaters', { count: totalRepeaters.toLocaleString() })}</p>
+              <p class="text-muted">${tr('{count} unique repeaters, from all retained data (not the time window)', { count: totalRepeaters.toLocaleString() })}</p>
               <div class="hash-bars">
                 ${[1, 2, 3].map(size => {
                   const count = dr[size] || 0;
@@ -1715,7 +1723,7 @@
           '<p class="text-muted" style="margin:4px 0 0;font-size:0.8em">' + tr('Nodes advertising with 2+ byte hash paths.') + ' ' +
           '<strong>' + tr('Confirmed') + '</strong> = ' + tr('seen advertising with multi-byte hash.') + ' ' +
           '<strong>' + tr('Suspected') + '</strong> = ' + tr('prefix appeared in a multi-byte path.') + ' ' +
-          '<strong>' + tr('Unknown') + '</strong> = ' + tr('no multi-byte evidence yet.') + '</p>' +
+          '<strong>' + tr('Unknown') + '</strong> = ' + tr('no multi-byte evidence yet.') + ' ' + tr('From all retained data, not the time window.') + '</p>' +
         '</div>' +
         '<div style="display:flex;gap:4px;flex-wrap:wrap" id="mbCapFilters">' +
           '<button class="tab-btn active" data-mb-filter="all">' + tr('All ({count})', { count: rows.length }) + '</button>' +
@@ -2572,6 +2580,7 @@
   }
 
   async function renderNodesTab(el) {
+    const gen = _subpathGen;
     el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)">' + tr('Loading node analytics…') + '</div>';
     try {
       const rq = RegionFilter.regionQueryString() + AreaFilter.areaQueryString();
@@ -2584,6 +2593,7 @@
         fetchAllNodes('&sortBy=lastSeen' + rq, { ttl: CLIENT_TTL.nodeList }),
         api('/nodes/bulk-health?limit=50' + rq, { ttl: CLIENT_TTL.analyticsRF })
       ]);
+      if (gen !== _subpathGen) return;
       const nodes = nodesResp.nodes || nodesResp;
       const myNodes = JSON.parse(localStorage.getItem('meshcore-my-nodes') || '[]');
       const myKeys = new Set(myNodes.map(n => n.pubkey));
@@ -2603,9 +2613,13 @@
       const roleCounts = Object.fromEntries(Object.keys(ROLE_COLORS).map(role => [role, 0]));
       const now = Date.now();
       let active = 0, degraded = 0, silent = 0;
+      const foreignPreview = [];
       let foreignNodes = 0;
       nodes.forEach(function(n) {
-        if (n.foreign === true) foreignNodes++;
+        if (n.foreign === true) {
+          foreignNodes++;
+          if (foreignPreview.length < 20) foreignPreview.push(n);
+        }
         const role = Object.prototype.hasOwnProperty.call(roleCounts, n.role) ? n.role : 'unknown';
         roleCounts[role]++;
         const s = getHealthStatus(n.role, n.last_heard || n.last_seen, now);
@@ -2648,6 +2662,15 @@
               <div style="font-size:28px;font-weight:700">${foreignNodes}</div>
               <div class="stat-label">${tr('Nodes with a past foreign advert')}</div>
               <div class="stat-detail"><a class="analytics-link" href="#/map?${esc(mapQuery.toString())}">${tr('Map flagged nodes with a location')}</a></div>
+              ${foreignNodes ? `
+                <details style="margin-top:8px;font-size:12px;overflow-wrap:anywhere">
+                  <summary style="cursor:pointer">${tr('Node list')}${foreignNodes > foreignPreview.length ? ' ' + tr('({shown} of {total})', { shown: foreignPreview.length, total: foreignNodes }) : ''}</summary>
+                  <ul aria-label="${tr('Nodes with a past foreign advert')}" style="margin:6px 0 0;padding-left:16px;text-align:left;max-height:12rem;overflow-y:auto">
+                    ${foreignPreview.map(n => `
+                      <li style="padding:4px 0">${nodeLink(n)}${n.name ? ` <code class="text-muted">${esc(n.public_key.slice(0, 8))}…</code>` : ''}</li>
+                    `).join('')}
+                  </ul>
+                </details>` : ''}
             </div>
           </div>
 
@@ -2738,6 +2761,7 @@
           </table>
         </div>`;
     } catch (e) {
+      if (gen !== _subpathGen) return;
       el.innerHTML = `<div style="padding:40px;text-align:center;color:#ff6b6b">${tr('Failed to load node analytics: {message}', { message: esc(e.message) })}</div>`;
     }
   }
@@ -3236,7 +3260,7 @@
       }
 
       const s = data.summary;
-      let html = `<div class="analytics-grid">
+      let html = (window.LocationPrivacy ? window.LocationPrivacy.slotHtml('positions') : '') + `<div class="analytics-grid">
         <div class="stat-card"><div class="stat-value">${s.totalHops.toLocaleString()}</div><div class="stat-label">${tr('Total Hops Analyzed')}</div></div>
         <div class="stat-card"><div class="stat-value">${s.totalPaths.toLocaleString()}</div><div class="stat-label">${tr('Paths Analyzed')}</div></div>
         <div class="stat-card"><div class="stat-value">${formatDistance(s.avgDist)}</div><div class="stat-label">${tr('Avg Hop Distance')}</div></div>
@@ -3298,6 +3322,7 @@
       }
 
       el.innerHTML = html;
+      if (window.LocationPrivacy) window.LocationPrivacy.hydrate(el);
 
       // Wire up map buttons
       el.querySelectorAll('.dist-map-hop').forEach(btn => {

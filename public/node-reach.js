@@ -126,24 +126,51 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
       '<span class="nq-scope-src" title="' + tr('Inferred from the transport scope of observed adverts, not read back off the node.') + '"> ' + tr('observed') + '</span></div>';
   }
 
-  function headerHtml(n, nodeName, days) {
+  // Prefix-length wording follows pathTrust.minHashBytesForMapping, reported
+  // by the server as min_prefix_bytes (1 = every length).
+  function prefixRangeText(minBytes) {
+    var m = Number(minBytes);
+    if (!(m >= 2)) return tr('1, 2 or 3 bytes');
+    return m >= 3 ? tr('3 bytes') : tr('2 or 3 bytes');
+  }
+
+  // Empty-state wording for the same setting: "1–3 byte", "2–3 byte" or "3-byte".
+  function uniquePrefixText(minBytes) {
+    var m = Number(minBytes);
+    if (!(m >= 2)) return tr('1–3 byte');
+    return m >= 3 ? tr('3-byte') : tr('2–3 byte');
+  }
+
+  var SHORT_ICON = '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-broadcast"/></svg>';
+  var SHORT_ICON_DONE = '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-check-circle"/></svg>';
+
+  function headerHtml(n, nodeName, days, minBytes) {
     return '<div class="nq-head">' +
       '<a class="nq-back" href="#/nodes/' + encodeURIComponent(n.pubkey) + '" aria-label="' + tr('Back to {name} detail', { name: nodeName }) + '">← ' + tr('Back to {name}', { name: nodeName }) + '</a>' +
       '<h2 class="nq-title">' + tr('{name} — Reach', { name: nodeName }) + '</h2>' +
       '<div class="nq-sub">' + escapeHtml(n.role ? tr(n.role) : tr('Unknown role')) + ' · ' + tr('two-way RF link reach') + '</div>' +
       scopeLineHtml(n) +
-      '<div class="nq-note">' + tr('Reach uses path prefixes of 1, 2 or 3 bytes. A hop is attributed only when its prefix matches a single known relay. Link distances use reported positions.') + '</div>' +
+      '<div class="nq-note">' + tr('Reach uses path prefixes of {bytes}. A hop is attributed only when its prefix matches a single known relay. Link distances use reported positions.', { bytes: prefixRangeText(minBytes) }) + '</div>' +
       '<div class="analytics-time-range nq-noprint" id="nqDays" style="margin-top:8px">' +
       dayBtn(1, days, '24h') + dayBtn(7, days, '7d') + dayBtn(14, days, '14d') + dayBtn(30, days, '30d') +
-      '</div></div>';
+      '</div>' +
+      '<div class="nq-short-row nq-noprint"><button id="nqShortUrlBtn" class="btn-primary" title="' + tr('Short URL using an 8-char pubkey prefix, easier to send over the mesh (#2714)') + '">' + SHORT_ICON + ' ' + tr('Copy short URL') + '</button></div>' +
+      '</div>';
   }
 
-  function wireTimeRange(container, pubkey) {
+  function wireHeader(container, pubkey) {
     var bar = container.querySelector('#nqDays');
     if (!bar) return;
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (b) load(container, pubkey, parseInt(b.getAttribute('data-days'), 10), false);
+    });
+    var shortBtn = container.querySelector('#nqShortUrlBtn');
+    if (shortBtn) shortBtn.addEventListener('click', function () {
+      window.copyToClipboard(nodeShortUrl(pubkey, 'reach'), function () {
+        shortBtn.innerHTML = SHORT_ICON_DONE + ' ' + tr('Copied!');
+        setTimeout(function () { shortBtn.innerHTML = SHORT_ICON + ' ' + tr('Copy short URL'); }, 2000);
+      });
     });
   }
 
@@ -174,6 +201,9 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
   // isInitial=true shows the centred loader (first paint); time-range changes
   // pass false so the current report stays on screen until the swap (no flash).
+  // Config is awaited before any report renders, so the flag is known here.
+  function lpNote() { return window.LocationPrivacy ? window.LocationPrivacy.approxNoteHtml('positions') : ''; }
+
   async function load(container, pubkey, days, isInitial) {
     var myGen = ++loadGen;
     // Wait for server config so the coverage flag (read just below and in the
@@ -216,14 +246,15 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     if (!d.reliable_tokens || d.reliable_tokens.length === 0) {
       // nodeName is already escaped; build then assign (keeps it off the
       // innerHTML line for the XSS-sink gate, like statsHtml below).
-      var emptyHtml = '<div id="nq-report">' + headerHtml(n, nodeName, days) +
-        '<div class="nq-msg">' + tr('This node has no unique 1–3 byte prefix, so it cannot be reliably identified in paths — no link data available.') + '</div></div>';
+      var emptyHtml = '<div id="nq-report">' + headerHtml(n, nodeName, days, d.min_prefix_bytes) +
+        '<div class="nq-msg">' + tr('This node has no unique {bytes} prefix, so it cannot be reliably identified in paths — no link data available.', { bytes: uniquePrefixText(d.min_prefix_bytes) }) + '</div></div>';
       container.innerHTML = emptyHtml;
-      wireTimeRange(container, pubkey);
+      wireHeader(container, pubkey);
       return;
     }
 
-    var statsHtml = headerHtml(n, nodeName, days) +
+    var partial = d.window.truncated === true;
+    var statsHtml = headerHtml(n, nodeName, days, d.min_prefix_bytes) +
       '<div class="nq-body">' +
       '<div class="nq-group-h">' + tr('Network position (neighbour graph)') + '</div>' +
       '<div class="analytics-stats">' +
@@ -233,6 +264,9 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         'Rank by neighbour count among the listed nodes that have edges (hidden and blacklisted nodes are not ranked). #1 = most-connected node in the network.') +
       '</div>' +
       '<div class="nq-group-h">' + tr('Last {days} days', { days: d.window.days }) + '</div>' +
+      (partial ? '<div class="nq-note" role="status"><strong>' + tr('Partial results.') + '</strong> ' +
+        tr('The scan reached its observation limit. Some links may be missing and counts may be low.') +
+        (d.window.days > 1 ? ' ' + tr('Try a shorter window.') : '') + '</div>' : '') +
       '<div class="analytics-stats">' +
       statCard('Links', d.links.length, 'Neighbours seen this window',
         'Distinct direct neighbours seen in paths this window (any direction).') +
@@ -244,16 +278,17 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         'Stations that received this node directly, at 0 hops.') +
       '</div>';
 
-    // Identifiable, but no path adjacency observed in this window.
     if (!d.links.length) {
-      container.innerHTML = '<div id="nq-report">' + statsHtml +
-        '<div class="nq-empty">' + tr('No observed RF links in the last {days} days — this node advertises but hasn’t been seen relaying traffic (or no observers captured it). Try a longer window.', { days: d.window.days }) + '</div>' +
-        '</div></div>';
-      wireTimeRange(container, pubkey);
+      var emptyMessage = partial
+        ? tr('No RF links were found in the observations checked.')
+        : tr('No observed RF links in the last {days} days — this node advertises but hasn’t been seen relaying traffic (or no observers captured it). Try a longer window.', { days: d.window.days });
+      container.innerHTML = '<div id="nq-report">' + lpNote() + statsHtml +
+        '<div class="nq-empty">' + emptyMessage + '</div></div></div>';
+      wireHeader(container, pubkey);
       return;
     }
 
-    container.innerHTML = '<div id="nq-report">' + statsHtml +
+    container.innerHTML = '<div id="nq-report">' + lpNote() + statsHtml +
       '<div class="nq-actions nq-noprint">' +
       '<fieldset class="nq-filter"><legend>' + tr('Show one-way links') + '</legend>' +
       '<label for="nqIncoming"><input type="checkbox" id="nqIncoming"> ' + tr('incoming') + ' <span class="nq-dir">(' + tr('we hear them') + ')</span></label>' +
@@ -332,7 +367,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     });
     if (coverageOn) applyCoverage(); // deep-linked ?coverage=1: add layer + hide lines now
 
-    wireTimeRange(container, pubkey);
+    wireHeader(container, pubkey);
   }
 
   function init(container, routeParam) {
@@ -356,7 +391,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     // builder (#1356/#1933).
     window.__meshcoreReachInternals = {
       scopeLineHtml: scopeLineHtml, rankValueHtml: rankValueHtml,
-      reachRetryDelayMs: reachRetryDelayMs, farthestLinkDistanceKm: farthestLinkDistanceKm
+      reachRetryDelayMs: reachRetryDelayMs, prefixRangeText: prefixRangeText, uniquePrefixText: uniquePrefixText, farthestLinkDistanceKm: farthestLinkDistanceKm
     };
   }
 

@@ -5,7 +5,7 @@ var tr = globalThis.tr || function (s, p) { return p ? s.replace(/\{(\w+)\}/g, f
 var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? one : other, Object.assign({ count: n }, p)); };
 
 (function () {
-  let currentHash = null;
+  let traceGeneration = 0;
   let traceData = [];
   let packetMeta = null;
   function init(app, routeParam) {
@@ -39,7 +39,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
   }
 
   function destroy() {
-    currentHash = null;
+    traceGeneration++;
     traceData = [];
     packetMeta = null;
   }
@@ -58,7 +58,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
     const input = document.getElementById('traceHashInput');
     const hash = input.value.trim();
     if (!hash) return;
-    currentHash = hash;
+    const generation = ++traceGeneration;
     history.replaceState(null, '', `#/tools/trace/${encodeURIComponent(hash)}`);
 
     const results = document.getElementById('traceResults');
@@ -70,6 +70,9 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
         api(`/packets?hash=${encodeURIComponent(hash)}&limit=50`)
       ]);
 
+      // Repeated hashes can share an in-flight request. Only its latest
+      // submission should parse paths and render the result (#2624).
+      if (generation !== traceGeneration) return;
       traceData = traceResp.traces || [];
       const packets = pktResp.packets || [];
 
@@ -110,6 +113,7 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
 
       renderResults(results, allPaths, allPathsRaw, decoded);
     } catch (e) {
+      if (generation !== traceGeneration) return;
       results.innerHTML = `<div class="trace-empty" style="color:var(--danger)">${tr('Error: {message}', { message: escapeHtml(e.message) })}</div>`;
     }
   }
@@ -351,13 +355,23 @@ var trn = globalThis.trn || function (n, one, other, p) { return tr(n === 1 ? on
   }
 
   function dedupePrefixPaths(rawPaths) {
-    return rawPaths.filter(({ hops }) => {
-      const sig = JSON.stringify(hops);
-      return !rawPaths.some(other => {
-        if (other.hops.length <= hops.length) return false;
-        return JSON.stringify(other.hops.slice(0, hops.length)) === sig;
-      });
+    // Index each path by whole hops. A path is a strict prefix exactly when
+    // another path continues past its end, regardless of insertion order.
+    const root = new Map();
+    const ends = rawPaths.map(({ hops }) => {
+      let node = root;
+      for (const hop of hops) {
+        let next = node.get(hop);
+        if (!next) {
+          next = new Map();
+          node.set(hop, next);
+        }
+        node = next;
+      }
+      return node;
     });
+    // Keep every observer of an equal full path, in the original order.
+    return rawPaths.filter((_, i) => ends[i].size === 0);
   }
 
   if (typeof window !== 'undefined') {

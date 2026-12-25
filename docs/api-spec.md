@@ -648,7 +648,9 @@ Detailed health information for a single node.
   ],
   // Observers that saw traffic through this node without hearing it.
   // The stats below count that relayed traffic, so this keeps the two
-  // consistent. Most nodes have no observer in radio range at all.
+  // consistent. Most nodes have no observer in radio range at all. Like
+  // "observers" it comes from a background pass (every 5 minutes by default),
+  // and is 0 until the first pass has run.
   "relayObserverCount": number,
   "stats": {
     "totalTransmissions": number,
@@ -788,17 +790,23 @@ Per-node analytics over a time range.
   "packetTypeBreakdown": [
     { "payload_type": number, "count": number }
   ],
-  "observerCoverage": [              // deprecated: every observer that saw a
-                                     // packet attributed to this node, relayed
-                                     // or not. The analytics page uses heardBy.
+  "observerCoverage": [              // Deprecated. For each packet linked to this
+                                     // node, the server selects one report
+                                     // with the longest path, even if relayed.
+                                     // Ties go to whichever report comes first
+                                     // in memory. That order can change after
+                                     // a restart. The server skips the packet
+                                     // if that report has no observer ID. The
+                                     // analytics page uses heardBy for direct
+                                     // receptions.
     {
       "observer_id":   string,
       "observer_name": string | null,
-      "packetCount":   number,
-      "avgSnr":        number | null,
+      "packetCount":   number,        // includes TX reports
+      "avgSnr":        number | null, // both averages exclude TX reports
       "avgRssi":       number | null,
-      "firstSeen":     string (ISO),
-      "lastSeen":      string (ISO)
+      "firstSeen":     string (ISO),  // earliest and latest first-seen times
+      "lastSeen":      string (ISO)   // of packets credited to this observer
     }
   ],
   "hopDistribution": [
@@ -971,7 +979,7 @@ for the selected directions and window.
 {
   "node": { "pubkey": string, "name": string, "role": string,
             "lat": number | null, "lon": number | null, "first_seen": string (ISO) },
-  "window": { "days": number, "since": string (ISO) },
+  "window": { "days": number, "since": string (ISO), "truncated": boolean },
   "reliable_tokens": [string],          // uppercase hex prefixes unique to this node ([] if unidentifiable)
   "importance": {
     "neighbor_degree":    number,        // from neighbor_edges, whatever the window
@@ -1009,9 +1017,13 @@ same link more than once. It counts once toward `relay_observations`.
 - **Response cache:** computed responses are cached for **5 minutes** per
   `pubkey|days`. Polling faster than that returns an identical body — clients
   should not expect sub-5-minute freshness.
-- **Scan cap:** the windowed path scan examines at most **200,000** matching
-  observations. Above that limit the counts describe the rows examined. The
-  scan has no guaranteed sampling order.
+- Reach uses up to **200,000** matching receptions whether it searches the
+  hop index or scans paths. `window.truncated` is `true` only when another
+  match exists. At exactly the limit it is `false`. When truncated, links,
+  direct observers and windowed counts are partial. An empty list cannot
+  rule out links elsewhere in the window. Neither scan guarantees a continuous
+  time range. `window.since` remains the requested cutoff. Try a shorter
+  window if possible.
 
 ### Response `400`
 
@@ -1065,7 +1077,7 @@ Paginated packet (transmission) list with filtering.
 | `offset`     | number | `0`     | Pagination offset                                  |
 | `type`       | string | —       | Filter by payload type (number or name)            |
 | `route`      | string | —       | Filter by route type                               |
-| `region`     | string | —       | Filter by region (IATA code substring)             |
+| `region`     | string | —       | Comma-separated IATA codes of the receiving observers; blank or `All` selects the whole network |
 | `observer`   | string | —       | Filter by observer ID                              |
 | `excludeTx`  | boolean | `false` | Set exactly `true` to exclude TX-only evidence for the selected observer(s) |
 | `hash`       | string | —       | Filter by packet hash                              |
@@ -1272,6 +1284,7 @@ List all observers with packet counts.
       "firmware":        string | null,
       "client_version":  string | null,
       "radio":           string | null,
+      "role":            string | null,      // firmware role from /status ("repeater", "room_server", "companion"), as sent; null when never reported
       "battery_mv":      number | null,      // millivolts
       "uptime_secs":     number | null,
       "noise_floor":     number | null,      // dBm; null also when the observer reported 0 (no calibrated reading)
@@ -1305,6 +1318,7 @@ Single observer detail.
   "firmware":        string | null,
   "client_version":  string | null,
   "radio":           string | null,
+  "role":            string | null,      // firmware role from /status, as in the list
   "battery_mv":      number | null,
   "uptime_secs":     number | null,
   "noise_floor":     number | null,      // null also when the observer reported 0 (no calibrated reading)
@@ -1326,6 +1340,13 @@ The packet timeline, packet type counts and recent packets include the observer'
 TX and RX reports. The unique-node timeline and SNR distribution exclude reports
 marked `tx`. Reports without a recorded direction remain eligible for both charts.
 
+`reportsByDirection` counts every retained report in the selected window for
+this observer. Distinct paths for the same transmission count separately.
+The three integer counts sum to the packet timeline total, even when
+`recentPackets` shows only the latest 20 reports. `rx` counts received reports,
+`tx` counts transmitted reports and `unknown` counts missing or unrecognized
+directions. All three fields are present, with zero for any empty category.
+
 ### Query Parameters
 
 | Param  | Type   | Default | Description              |
@@ -1339,6 +1360,7 @@ marked `tx`. Reports without a recorded direction remain eligible for both chart
   "timeline": [
     { "label": string, "bucket": string, "count": number }  // bucketed by hours/days; label in UTC, bucket = start (RFC3339 UTC); zero buckets fill from the first one with data up to now
   ],
+  "reportsByDirection": { "rx": 22, "tx": 1, "unknown": 2 },
   "packetTypes": {
     "4": number,                             // keyed by payload_type number
     "5": number
@@ -2221,7 +2243,7 @@ Network topology analytics.
 
 | Param    | Type   | Default | Description                         |
 |----------|--------|---------|-------------------------------------|
-| `region` | string | —       | Comma-separated IATA codes          |
+| `region` | string | —       | Comma-separated IATA codes; blank or `All` selects the whole network |
 | `area`   | string | —       | Area key — only hops that resolve to nodes inside the area are counted in repeater/pair frequency tables |
 
 ### Response `200`
@@ -2360,7 +2382,7 @@ does not resolve prefixes.
 
 | Param    | Type   | Default | Description                         |
 |----------|--------|---------|-------------------------------------|
-| `region` | string | none    | Comma-separated IATA codes; only observations from the region's observers feed the union, events none of them heard are skipped. Events are split before this filter. A region with no known observers is not filtered and returns network-wide data, as `/api/analytics/rf` does |
+| `region` | string | none    | Comma-separated IATA codes; only observations from the region's observers feed the union, events none of them heard are skipped. Events are split before this filter. A region without observers gives an empty result; blank or `All` selects the whole network |
 | `window` | string | none    | `1h`, `24h`, `3d`, `7d` or `30d` (relative to now) |
 | `from`, `to` | string (ISO) | none | Absolute window bounds, take precedence over `window` |
 | `bucket` | string | `1h`    | `5m`, `15m`, `1h`, `6h` or `1d`; other values fall back to `1h` |
@@ -2371,7 +2393,7 @@ does not resolve prefixes.
 {
   "bucket_seconds": number,
   "window":         string,          // window label, "" for all data
-  "region":         string,
+  "region":         string,          // the selected codes, upper case, "" for the whole network
   "summary": {
     "packets":             number,   // flood events that started in the window
     "avg_repeaters":       number,   // mean distinct repeaters per event
@@ -2444,7 +2466,7 @@ only when a packet with 3-byte prefixes in the same selection took it. Answers
 
 | Param    | Type   | Default | Description                         |
 |----------|--------|---------|-------------------------------------|
-| `region` | string | —       | Comma-separated IATA codes: the paths as these regions' own observers received them |
+| `region` | string | —       | Comma-separated IATA codes: the paths as these regions' own observers received them; blank or `All` selects the whole network |
 | `area`   | string | —       | Area key — restricts distance calculations to paths where the transmitter GPS falls in the area |
 
 ### Response `200`
@@ -2512,6 +2534,8 @@ Hash size analysis across the network.
 |----------|--------|---------|-------------------------------------|
 | `region` | string | —       | Comma-separated IATA codes          |
 | `area`   | string | —       | Area key — restricts to packets from nodes in the area |
+| `window` | string | none    | `1h`, `24h`, `3d`, `7d` or `30d` (relative to now). Limits `total`, `distribution`, `hourly` and `topHops` to packets first seen in the window. `multiByteNodes` and `distributionByRepeaters` always cover all retained data: a node's hash size does not depend on the window |
+| `from`, `to` | string (ISO) | none | Absolute window bounds, take precedence over `window` |
 
 ### Response `200`
 
@@ -2627,7 +2651,7 @@ Subpath frequency analysis.
 | `minLen` | number | `2`     | Minimum subpath length (≥2)            |
 | `maxLen` | number | `8`     | Maximum subpath length                 |
 | `limit`  | number | `100`   | Max results                            |
-| `region` | string | —       | Comma-separated IATA codes: the paths as these regions' own observers received them |
+| `region` | string | —       | Comma-separated IATA codes: the paths as these regions' own observers received them; blank or `All` selects the whole network |
 | `window` | string | —       | `1h`, `24h`, `3d`, `7d` or `30d`; or `from` / `to` (RFC 3339) |
 
 Counts flood paths of which every hop names one known relay. A path with an
@@ -3028,10 +3052,10 @@ Scope-based packet statistics over a time window. Requires ingestor `scope_name_
 
 ### Response `500` Internal Server Error
 
-`scope_name` column does not exist (ingestor has not run migrations yet):
+The query failed, for example because the ingestor has yet to add the `scope_name` column. The server logs the underlying error.
 
 ```json
-{ "error": "scope_name column not present — run ingestor to apply migrations" }
+{ "error": "internal error" }
 ```
 
 ---

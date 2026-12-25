@@ -205,6 +205,11 @@ func NewServer(db *DB, cfg *Config, hub *Hub) *Server {
 	if cfg != nil {
 		cfg.applyListLimitsDefaults()
 	}
+	// Node coordinates are fuzzed as they are read (node_coords.go). main
+	// installs the fuzzer on both right after OpenDB, before the store
+	// loads; a server built without main (tests) gets the one side copied
+	// to the other here. Never nil over a fuzzer; two different ones panic.
+	reconcileLocationFuzzer(db, cfg)
 	return &Server{
 		db:        db,
 		cfg:       cfg,
@@ -632,6 +637,7 @@ func (s *Server) handleConfigClient(w http.ResponseWriter, r *http.Request) {
 		UserManagement:                 s.clientUserManagement(),
 		LOS:                            s.cfg.LOS.clientConfig(),
 		Planner:                        s.cfg.Planner.clientConfig(s.cfg.LOS),
+		LocationPrivacy:                clientLocationPrivacy(s.cfg.LocationFuzzer()),
 		Ducting:                        s.cfg.Ducting.clientConfig(),
 	})
 }
@@ -1202,8 +1208,9 @@ func (s *Server) handlePerfReset(w http.ResponseWriter, r *http.Request) {
 const maxMultiNodePubkeys = 50
 
 func (s *Server) handlePackets(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
 	// Multi-node filter: comma-separated pubkeys (Node.js parity)
-	if nodesParam := r.URL.Query().Get("nodes"); nodesParam != "" {
+	if nodesParam := params.Get("nodes"); nodesParam != "" {
 		pubkeys := strings.Split(nodesParam, ",")
 		var cleaned []string
 		for _, pk := range pubkeys {
@@ -1220,7 +1227,7 @@ func (s *Server) handlePackets(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		order := "DESC"
-		if r.URL.Query().Get("order") == "asc" {
+		if params.Get("order") == "asc" {
 			order = "ASC"
 		}
 		lim := queryLimit(r, 50, s.cfg.ListLimits.PacketsMax)
@@ -1229,11 +1236,11 @@ func (s *Server) handlePackets(w http.ResponseWriter, r *http.Request) {
 		if s.store != nil {
 			result = s.store.QueryMultiNodePackets(cleaned,
 				lim, queryOffset(r),
-				order, r.URL.Query().Get("since"), r.URL.Query().Get("until"))
+				order, params.Get("since"), params.Get("until"))
 		} else {
 			result, err = s.db.QueryMultiNodePackets(cleaned,
 				lim, queryOffset(r),
-				order, r.URL.Query().Get("since"), r.URL.Query().Get("until"))
+				order, params.Get("since"), params.Get("until"))
 		}
 		if err != nil {
 			writeInternalError(w, r, err)
@@ -1248,32 +1255,32 @@ func (s *Server) handlePackets(w http.ResponseWriter, r *http.Request) {
 	q := PacketQuery{
 		Limit:              queryLimit(r, 50, s.cfg.ListLimits.PacketsMax),
 		Offset:             queryOffset(r),
-		Observer:           r.URL.Query().Get("observer"),
-		ExcludeTx:          r.URL.Query().Get("excludeTx") == "true",
-		Hash:               r.URL.Query().Get("hash"),
-		Since:              r.URL.Query().Get("since"),
-		Until:              r.URL.Query().Get("until"),
-		Region:             r.URL.Query().Get("region"),
-		Node:               r.URL.Query().Get("node"),
-		Channel:            r.URL.Query().Get("channel"),
+		Observer:           params.Get("observer"),
+		ExcludeTx:          params.Get("excludeTx") == "true",
+		Hash:               params.Get("hash"),
+		Since:              params.Get("since"),
+		Until:              params.Get("until"),
+		Region:             regionParam(r),
+		Node:               params.Get("node"),
+		Channel:            params.Get("channel"),
 		Area:               s.areaParam(r),
-		Radio:              canonicalRadio(r.URL.Query().Get("radio")),
+		Radio:              canonicalRadio(params.Get("radio")),
 		Order:              "DESC",
-		ExpandObservations: r.URL.Query().Get("expand") == "observations",
+		ExpandObservations: params.Get("expand") == "observations",
 	}
-	if r.URL.Query().Get("order") == "asc" {
+	if params.Get("order") == "asc" {
 		q.Order = "ASC"
 	}
-	if v := r.URL.Query().Get("type"); v != "" {
+	if v := params.Get("type"); v != "" {
 		t, _ := strconv.Atoi(v)
 		q.Type = &t
 	}
-	if v := r.URL.Query().Get("route"); v != "" {
+	if v := params.Get("route"); v != "" {
 		t, _ := strconv.Atoi(v)
 		q.Route = &t
 	}
 
-	if r.URL.Query().Get("groupByHash") == "true" {
+	if params.Get("groupByHash") == "true" {
 		var result *PacketResult
 		var err error
 		if s.store != nil {
@@ -1462,7 +1469,18 @@ func (s *Server) handlePacketDetail(w http.ResponseWriter, r *http.Request) {
 	// raw_hex would skip every one of them and leave the bug in place on the
 	// main path. Only where no frame is stored does the canonical value stand.
 	canonicalHex, _ := packet["raw_hex"].(string)
-	if s.db != nil && hash != "" && len(observations) > 0 {
+	// Location privacy: a located advert's observations are served like the
+	// packet (raw_hex null, marked, frame size and head), and no observation
+	// or canonical frame is filled in for it: each observation frame carries
+	// the same position and signature.
+	if hidden, _ := packet["location_hidden"].(bool); hidden {
+		for _, obs := range observations {
+			obs["raw_hex"] = nil
+			obs["location_hidden"] = true
+			obs["frame_bytes"] = packet["frame_bytes"]
+			obs["frame_head"] = packet["frame_head"]
+		}
+	} else if s.db != nil && hash != "" && len(observations) > 0 {
 		byObsID := s.db.ObservationRawHexForHash(hash)
 		for _, obs := range observations {
 			if id, ok := obs["id"].(int); ok {
@@ -1782,6 +1800,10 @@ func (s *Server) buildNodesResponse(r *http.Request) (NodeListResponse, error) {
 	// the API surface, so observer history (paths, hops, distances) remains
 	// intact for analytics.
 	if vis := s.nodeVisibility(); vis.filters() {
+		exact, err := s.geoFilterNodePositions(vis, nodes)
+		if err != nil {
+			return NodeListResponse{}, err
+		}
 		filtered := nodes[:0]
 		for _, node := range nodes {
 			pk, _ := node["public_key"].(string)
@@ -1789,6 +1811,16 @@ func (s *Server) buildNodesResponse(r *http.Request) (NodeListResponse, error) {
 			foreign, _ := node["foreign"].(bool)
 			lat, okLat := toFloat64(node["lat"])
 			lon, okLon := toFloat64(node["lon"])
+			if exact != nil {
+				// Location privacy: the row holds the approximate
+				// position; classify by the stored one. A node gone
+				// since the page query is dropped.
+				p, ok := exact[pk]
+				if !ok {
+					continue
+				}
+				lat, lon, okLat, okLon = p.lat, p.lon, p.ok, p.ok
+			}
 			if !okLat || !okLon {
 				lat, lon = 0, 0 // no fix: the geo_filter keeps it
 			}
@@ -2418,6 +2450,12 @@ func (s *Server) handleObserverClockSkew(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, s.store.GetObserverCalibrations())
 }
 
+// regionParam returns the selected region codes in upper case, comma-separated,
+// or "" for the whole network (blank or "All").
+func regionParam(r *http.Request) string {
+	return strings.Join(normalizeRegionCodes(r.URL.Query().Get("region")), ",")
+}
+
 // areaParam returns the area query parameter when it names a configured area,
 // else "". An unknown key filters nothing (resolveAreaNodes returns nil), so
 // it gets the unfiltered answer, served from the recomputed snapshots, instead
@@ -2459,7 +2497,7 @@ func (s *Server) handleAnalyticsRF(w http.ResponseWriter, r *http.Request) {
 		// completion of the RF recomputer. Otherwise the post-restart
 		// in-RAM slice is served until the next recompute tick, and
 		// the client pins it via CLIENT_TTL.analyticsRF.
-		if region == "" && area == "" && window.IsZero() {
+		if area == "" && window.IsZero() && len(normalizeRegionCodes(region)) == 0 {
 			s.store.analyticsRecomputerMu.RLock()
 			rc := s.store.recompRF
 			s.store.analyticsRecomputerMu.RUnlock()
@@ -2468,9 +2506,12 @@ func (s *Server) handleAnalyticsRF(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, s.store.GetAnalyticsRFWithWindow(region, area, window))
-		return
+		if result := s.store.GetAnalyticsRFWithWindow(region, area, window); result != nil {
+			writeJSON(w, result)
+			return
+		}
 	}
+	// The same empty payload covers a missing store and a region with no observers.
 	writeJSON(w, RFAnalyticsResponse{
 		SNR:            SignalStats{},
 		RSSI:           SignalStats{},
@@ -2501,7 +2542,7 @@ func (s *Server) handleAnalyticsRelayAirtimeShare(w http.ResponseWriter, r *http
 }
 
 func (s *Server) handleAnalyticsTopology(w http.ResponseWriter, r *http.Request) {
-	region := r.URL.Query().Get("region")
+	region := regionParam(r)
 	area := s.areaParam(r)
 	window := ParseTimeWindow(r)
 	if s.store != nil {
@@ -2534,12 +2575,13 @@ func (s *Server) handleAnalyticsTopology(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAnalyticsChannels(w http.ResponseWriter, r *http.Request) {
+	var channelCount int
 	if s.store != nil {
 		region := r.URL.Query().Get("region")
 		area := s.areaParam(r)
 		window := ParseTimeWindow(r)
 		// #1659 warmup gate (see handleAnalyticsRF for rationale).
-		if region == "" && area == "" && window.IsZero() {
+		if area == "" && window.IsZero() && len(normalizeRegionCodes(region)) == 0 {
 			s.store.analyticsRecomputerMu.RLock()
 			rc := s.store.recompChannels
 			s.store.analyticsRecomputerMu.RUnlock()
@@ -2548,16 +2590,17 @@ func (s *Server) handleAnalyticsChannels(w http.ResponseWriter, r *http.Request)
 				return
 			}
 		}
-		writeJSON(w, s.store.GetAnalyticsChannelsWithWindow(region, area, window))
-		return
-	}
-	channels, _ := s.db.GetChannels()
-	if channels == nil {
-		channels = make([]map[string]interface{}, 0)
+		if result := s.store.GetAnalyticsChannelsWithWindow(region, area, window); result != nil {
+			writeJSON(w, result)
+			return
+		}
+	} else {
+		channels, _ := s.db.GetChannels()
+		channelCount = len(channels)
 	}
 	writeJSON(w, ChannelAnalyticsResponse{
-		ActiveChannels:  len(channels),
-		Decryptable:     len(channels),
+		ActiveChannels:  channelCount,
+		Decryptable:     channelCount,
 		Channels:        []ChannelAnalyticsSummary{},
 		TopSenders:      []TopSender{},
 		ChannelTimeline: []ChannelTimelineEntry{},
@@ -2566,7 +2609,7 @@ func (s *Server) handleAnalyticsChannels(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleAnalyticsDistance(w http.ResponseWriter, r *http.Request) {
-	region := r.URL.Query().Get("region")
+	region := regionParam(r)
 	area := s.areaParam(r)
 	if s.store != nil {
 		// A completed hot window remains usable if its later background fill
@@ -2598,7 +2641,7 @@ func (s *Server) handleAnalyticsHashSizes(w http.ResponseWriter, r *http.Request
 	if s.store != nil {
 		region := r.URL.Query().Get("region")
 		area := s.areaParam(r)
-		writeJSON(w, s.store.GetAnalyticsHashSizes(region, area))
+		writeJSON(w, s.store.GetAnalyticsHashSizesWithWindow(region, area, ParseTimeWindow(r)))
 		return
 	}
 	writeJSON(w, map[string]interface{}{
@@ -2630,7 +2673,7 @@ func (s *Server) handleAnalyticsSubpaths(w http.ResponseWriter, r *http.Request)
 			writeIndexLoading503(w)
 			return
 		}
-		region := r.URL.Query().Get("region")
+		region := regionParam(r)
 		minLen := queryInt(r, "minLen", 2)
 		if minLen < 2 {
 			minLen = 2
@@ -2661,7 +2704,7 @@ func (s *Server) handleAnalyticsSubpathsBulk(w http.ResponseWriter, r *http.Requ
 		writeIndexLoading503(w)
 		return
 	}
-	region := r.URL.Query().Get("region")
+	region := regionParam(r)
 	groupsParam := r.URL.Query().Get("groups")
 	if groupsParam == "" {
 		writeJSON(w, ErrorResp{Error: "groups parameter required (e.g. groups=2-2:50,3-3:30)"})
@@ -2745,7 +2788,7 @@ func (s *Server) handleAnalyticsSubpathDetail(w http.ResponseWriter, r *http.Req
 			writeIndexLoading503(w)
 			return
 		}
-		detail := s.store.GetSubpathDetail(rawHops, r.URL.Query().Get("region"), ParseTimeWindow(r))
+		detail := s.store.GetSubpathDetail(rawHops, regionParam(r), ParseTimeWindow(r))
 		// #2184: the raw hops are prefixes, so the check above only catches a
 		// full key. Check the nodes the store resolved them to instead.
 		if s.subpathFilterActive() {
@@ -2966,9 +3009,7 @@ func (s *Server) buildObserversDefaultResponse() (ObserverListResponse, error) {
 		}
 		var lat, lon, nodeRole interface{}
 		if nodeLoc, ok := nodeLocations[strings.ToLower(o.ID)]; ok {
-			lat = nodeLoc["lat"]
-			lon = nodeLoc["lon"]
-			nodeRole = nodeLoc["role"]
+			lat, lon, nodeRole = nodeLoc.Lat, nodeLoc.Lon, nodeLoc.Role
 		}
 
 		resp := ObserverResp{
@@ -2982,7 +3023,7 @@ func (s *Server) buildObserversDefaultResponse() (ObserverListResponse, error) {
 			LastPacketAt:    o.LastPacketAt,
 			PacketsLastHour: plh,
 			Lat:             lat, Lon: lon, NodeRole: nodeRole,
-			CanRelay: o.CanRelay,
+			CanRelay: o.CanRelay, Role: o.Role,
 		}
 		if ns, ok := neighborSummaries[o.ID]; ok {
 			at, count := ns.receivedAt, ns.count
@@ -3032,6 +3073,7 @@ func (s *Server) handleObserverDetail(w http.ResponseWriter, r *http.Request) {
 			LastPacketAt:    obs.LastPacketAt,
 			PacketsLastHour: plh,
 			CanRelay:        obs.CanRelay,
+			Role:            obs.Role,
 		}
 		if rep, err := s.db.GetObserverNeighborReport(obs.ID); err == nil && rep != nil {
 			// Names are already batch-loaded. Filter the displayed identities,
@@ -3071,9 +3113,11 @@ func (s *Server) handleObserverAnalytics(w http.ResponseWriter, r *http.Request)
 	// Single snapshot under RLock (#1481 P0-2), then five composable helpers
 	// off the snapshot. No behavior change; JSON output is byte-identical.
 	since := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+	sinceNS := since.UnixNano()
 	var obsSnapshot []*StoreObs
 	var txByID map[int]*StoreTx
 	var pm *prefixMap
+	var directions ObserverDirectionCounts
 	if s.store.db != nil { // the node list comes from the database
 		_, pm = s.store.getCachedNodesAndPM()
 	}
@@ -3081,8 +3125,7 @@ func (s *Server) handleObserverAnalytics(w http.ResponseWriter, r *http.Request)
 		s.store.mu.RLock()
 		defer s.store.mu.RUnlock()
 		obsList := s.store.byObserver[id]
-		obsSnapshot = make([]*StoreObs, len(obsList))
-		copy(obsSnapshot, obsList)
+		obsSnapshot = make([]*StoreObs, 0, len(obsList))
 		// #1830: also resolve each referenced transmission's *StoreTx under
 		// this same RLock. s.store.byTxID is guarded by s.store.mu (writes
 		// from ingest/eviction); reading it after RUnlock — as the loop below
@@ -3092,14 +3135,21 @@ func (s *Server) handleObserverAnalytics(w http.ResponseWriter, r *http.Request)
 		// #2237: the values are copies (txAnalyticsFields), since the
 		// content-hash migration and the rewrite feed change tx.Hash and
 		// tx.DecodedJSON under the lock while the helpers below run without it.
-		txByID = make(map[int]*StoreTx, len(obsSnapshot))
-		for _, obs := range obsSnapshot {
+		txByID = make(map[int]*StoreTx, len(obsList))
+		for _, obs := range obsList {
+			// Skip cached expired or invalid (tsUnparsed) rows before copying
+			// their transmissions. Zero and tsReparse still need ParsedTime
+			// outside the lock. A later report can share the same TX (#2617).
+			if n := obs.tsUnixNano.Load(); n != 0 && n != tsReparse && n < sinceNS {
+				continue
+			}
+			obsSnapshot = append(obsSnapshot, obs)
 			if _, ok := txByID[obs.TransmissionID]; !ok {
 				txByID[obs.TransmissionID] = txAnalyticsFields(s.store.byTxID[obs.TransmissionID])
 			}
 		}
 	}()
-	filtered := make([]*StoreObs, 0, len(obsSnapshot))
+	filtered := obsSnapshot[:0]
 	for _, obs := range obsSnapshot {
 		t, ok := obs.ParsedTime()
 		if !ok {
@@ -3107,6 +3157,14 @@ func (s *Server) handleObserverAnalytics(w http.ResponseWriter, r *http.Request)
 		}
 		if t.Equal(since) || t.After(since) {
 			filtered = append(filtered, obs)
+			switch {
+			case obs.isOwnTransmission():
+				directions.TX++
+			case obs.Direction == "rx":
+				directions.RX++
+			default:
+				directions.Unknown++
+			}
 		}
 	}
 	sort.Slice(filtered, func(i, j int) bool { return filtered[i].Timestamp > filtered[j].Timestamp })
@@ -3117,6 +3175,8 @@ func (s *Server) handleObserverAnalytics(w http.ResponseWriter, r *http.Request)
 		NodesTimeline:   buildNodesTimeline(filtered, days, txByID, pm),
 		SnrDistribution: buildSnrDistribution(filtered),
 		RecentPackets:   buildRecentPackets(s.store, filtered, 20, txByID),
+
+		ReportsByDirection: directions,
 	}
 	now := time.Now()
 	resp.Timeline = fillTimelineGaps(resp.Timeline, days, now)
@@ -3312,12 +3372,19 @@ func (s *Server) handleAudioLabBuckets(w http.ResponseWriter, r *http.Request) {
 	buckets := map[string][]AudioLabPacket{}
 
 	if s.store != nil {
-		// Use in-memory store (matches Node.js pktStore.packets approach)
-		byType := map[string][]*StoreTx{}
+		// Use in-memory store (matches Node.js pktStore.packets approach).
+		// The frame length is read here, under the lock: the rewrite feed
+		// may clear RawHex of an advert it finds located (packet_redact.go).
+		type audioPick struct {
+			tx    *StoreTx
+			bytes int
+		}
+		byType := map[string][]audioPick{}
 		func() {
 			s.store.mu.RLock()
 			defer s.store.mu.RUnlock()
 			for _, tx := range s.store.packets {
+				// A located advert has no frame to play (location privacy).
 				if tx.RawHex == "" {
 					continue
 				}
@@ -3334,18 +3401,17 @@ func (s *Server) handleAudioLabBuckets(w http.ResponseWriter, r *http.Request) {
 						typeName = name
 					}
 				}
-				byType[typeName] = append(byType[typeName], tx)
+				byType[typeName] = append(byType[typeName], audioPick{tx, len(tx.RawHex)})
 			}
 		}()
 
-		// RawHex never changes once a tx is in the store, so the sort runs
-		// outside the lock.
+		// The sort runs outside the lock, on the lengths read under it.
 		for typeName, pkts := range byType {
 			sort.Slice(pkts, func(i, j int) bool {
-				return len(pkts[i].RawHex) < len(pkts[j].RawHex)
+				return pkts[i].bytes < pkts[j].bytes
 			})
 			count := min(8, len(pkts))
-			picks := make([]*StoreTx, count)
+			picks := make([]audioPick, count)
 			for i := range picks {
 				picks[i] = pkts[(i*len(pkts))/count]
 			}
@@ -3359,7 +3425,11 @@ func (s *Server) handleAudioLabBuckets(w http.ResponseWriter, r *http.Request) {
 			defer s.store.mu.RUnlock()
 			for typeName, picks := range byType {
 				picked := make([]AudioLabPacket, 0, len(picks))
-				for _, tx := range picks {
+				for _, pick := range picks {
+					tx := pick.tx
+					if tx.RawHex == "" {
+						continue // cleared by the rewrite feed since the scan
+					}
 					pt := 0
 					if tx.PayloadType != nil {
 						pt = *tx.PayloadType
@@ -3552,6 +3622,9 @@ func mapSliceToTransmissions(maps []map[string]interface{}) []TransmissionResp {
 		tx.PathJSON = m["path_json"]
 		tx.Direction = m["direction"]
 		tx.Score = m["score"]
+		tx.LocationHidden, _ = m["location_hidden"].(bool)
+		tx.FrameBytes, _ = m["frame_bytes"].(int)
+		tx.FrameHead, _ = m["frame_head"].(string)
 		result = append(result, tx)
 	}
 	return result
@@ -3580,6 +3653,9 @@ func mapSliceToObservations(maps []map[string]interface{}) []ObservationResp {
 		obs.Direction = m["direction"]
 		obs.RawHex = m["raw_hex"]
 		obs.Timestamp = m["timestamp"]
+		obs.LocationHidden, _ = m["location_hidden"].(bool)
+		obs.FrameBytes, _ = m["frame_bytes"].(int)
+		obs.FrameHead, _ = m["frame_head"].(string)
 		result = append(result, obs)
 	}
 	return result

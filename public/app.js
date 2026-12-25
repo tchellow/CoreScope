@@ -75,6 +75,23 @@ function pathHashSize(rawHex) {
   const size = (pathByte >> 6) + 1;
   return size > 3 ? 0 : size;
 }
+/**
+ * Frame bytes of a packet for header/path-byte reads: raw_hex, or frame_head
+ * (header, transport codes, path length and path bytes) when the server hid
+ * raw_hex for a located advert (location privacy). '' when neither is a string.
+ */
+function frameHex(p) {
+  if (!p) return '';
+  if (typeof p.raw_hex === 'string' && p.raw_hex) return p.raw_hex;
+  return typeof p.frame_head === 'string' ? p.frame_head : '';
+}
+/** Full frame length in bytes: from raw_hex, else the server's frame_bytes, else 0. */
+function frameSize(p) {
+  if (!p) return 0;
+  if (typeof p.raw_hex === 'string' && p.raw_hex) return Math.floor(p.raw_hex.length / 2);
+  const n = Number(p.frame_bytes);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
 function transportBadge(rt) { return isTransportRoute(rt) ? ' <span class="badge badge-transport" title="' + routeTypeName(rt) + '">T</span>' : ''; }
 
 /**
@@ -1313,6 +1330,65 @@ function debouncedOnWS(fn, ms) {
   return handler; // caller stores this to pass to offWS() in destroy
 }
 
+/* Throttled background refresher — for "something changed, re-fetch eventually" triggers
+ * such as ADVERT packets on the WebSocket feed. Each refresh can be large (the Map page
+ * re-fetches every node: ~1 MB on a busy mesh), and adverts arrive every few seconds, so
+ * reacting to each one made a single open tab pull several GB a day.
+ *
+ * Unlike createVisibleThrottle() (which drops calls that come too soon), a request is never
+ * lost: it runs at the end of the interval, or when a hidden tab becomes visible again, so
+ * the last advert of a burst still shows up.
+ *
+ *  - request(): ask for a refresh. Requests are merged; refresh() runs at most once per
+ *    minIntervalMs (counted from the last run, or from creation — the page has just loaded).
+ *  - Hidden tab (document.hidden): nothing is fetched; the request is remembered and
+ *    onVisible() runs it once the tab is shown again (call it from 'visibilitychange').
+ *  - Never overlaps: a request during a running refresh is queued behind it.
+ *  - cancel(): drop any pending request (page destroy).
+ *
+ * opts: minIntervalMs (default 5 min), and for tests: now, isHidden, setTimeout, clearTimeout.
+ */
+function createThrottledRefresher(refresh, opts) {
+  opts = opts || {};
+  const minMs = typeof opts.minIntervalMs === 'number' ? opts.minIntervalMs : 5 * 60 * 1000;
+  const now = opts.now || function () { return Date.now(); };
+  const isHidden = opts.isHidden || function () { return typeof document !== 'undefined' && document.hidden === true; };
+  const setT = opts.setTimeout || setTimeout;
+  const clearT = opts.clearTimeout || clearTimeout;
+  let lastRun = now();
+  let timer = null;
+  let dirty = false;
+  let running = false;
+  let cancelled = false;
+
+  function run() {
+    timer = null;
+    if (cancelled || !dirty) return;
+    if (isHidden()) return;            // stays dirty; onVisible() picks it up
+    dirty = false;
+    running = true;
+    lastRun = now();
+    let p;
+    try { p = Promise.resolve(refresh()); } catch (e) { p = Promise.reject(e); }
+    return p.catch(function (e) { console.warn('[refresh] failed:', e); })
+      .then(function () {
+        running = false;
+        if (dirty && !cancelled) schedule();
+      });
+  }
+
+  function schedule() {
+    if (timer || running || cancelled || isHidden()) return;
+    timer = setT(run, Math.max(0, lastRun + minMs - now()));
+  }
+
+  return {
+    request: function () { if (cancelled) return; dirty = true; schedule(); },
+    onVisible: function () { if (dirty) schedule(); },
+    cancel: function () { cancelled = true; dirty = false; if (timer) clearT(timer); timer = null; },
+  };
+}
+
 // --- Router ---
 const pages = {};
 
@@ -1412,6 +1488,44 @@ function closeMoreMenu() {
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
+// #2714: the short node URL of #772 (a pubkey prefix of 8+ hex chars),
+// optionally for a node subpage ("reach", "analytics"). The one place that
+// builds it: the node page and the Reach page both copy this.
+function nodeShortUrl(pubkey, subpage) {
+  return location.origin + '/#/nodes/' + String(pubkey).slice(0, 8) + (subpage ? '/' + subpage : '');
+}
+
+// A short URL for a node subpage, e.g. "48154de9/reach". Those pages call
+// /api/nodes/<key>/<page>, which takes only the full key, so the router
+// resolves the prefix first. A full 64-hex key returns null: no extra call.
+function shortNodeSubroute(routeParam) {
+  var m = /^([0-9a-fA-F]{8,63})\/(analytics|reach)$/.exec(routeParam || '');
+  return m ? { prefix: m[1], page: m[2] } : null;
+}
+
+function shortNodeMessage(text) {
+  document.getElementById('app').innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-muted)">' + escapeHtml(text) + '</div>';
+}
+
+// Resolves sub.prefix through /api/nodes/<prefix> (the #772 prefix
+// fallback), swaps the full key into the address and routes again.
+async function resolveShortNodeSubroute(sub, hash) {
+  var node;
+  try {
+    node = (await api('/nodes/' + encodeURIComponent(sub.prefix))).node;
+  } catch (e) {
+    if (location.hash !== '#/' + hash) return;
+    if (e.status === 409) shortNodeMessage(tr('More than one node starts with {prefix}. Use a longer prefix.', { prefix: sub.prefix }));
+    else if (e.status === 404) shortNodeMessage(tr('No node found for {prefix}.', { prefix: sub.prefix }));
+    else shortNodeMessage(tr('Could not look up node {prefix} ({message}). Reload to try again.', { prefix: sub.prefix, message: e.message || tr('error') }));
+    return;
+  }
+  if (location.hash !== '#/' + hash) return;
+  var q = hash.indexOf('?');
+  history.replaceState(null, '', '#/nodes/' + encodeURIComponent(node.public_key) + '/' + sub.page + (q >= 0 ? hash.slice(q) : ''));
+  navigate();
+}
+
 function navigate() {
   closeNav();
 
@@ -1443,6 +1557,19 @@ function navigate() {
   if (slashIdx > 0) {
     basePage = route.substring(0, slashIdx);
     routeParam = decodeURIComponent(route.substring(slashIdx + 1));
+  }
+
+  const shortSub = basePage === 'nodes' ? shortNodeSubroute(routeParam) : null;
+  if (shortSub) {
+    // Leave the current page now, as a normal route change does, so it is
+    // not left running behind the lookup or its error message.
+    _viewGeneration++;
+    if (currentPage && pages[currentPage]?.destroy) pages[currentPage].destroy();
+    currentPage = null;
+    document.getElementById('app').classList.remove('app-fixed');
+    shortNodeMessage(tr('Opening node {prefix}…', { prefix: shortSub.prefix }));
+    resolveShortNodeSubroute(shortSub, hash);
+    return;
   }
 
   // Special route: nodes/PUBKEY/analytics → node-analytics page
@@ -1497,6 +1624,15 @@ function navigate() {
     var moreMenu = document.getElementById('navMoreMenu');
     var hasActiveMore = moreMenu && moreMenu.querySelector('.nav-link.active');
     moreBtn.classList.toggle('active', !!hasActiveMore);
+  }
+
+  // A page that can show the new address in place (Back between the tabs
+  // of one page changes only the query) does so in update and returns
+  // true; it stays mounted, with its data and form input, instead of a
+  // destroy and init.
+  if (currentPage === basePage && pages[basePage]?.update && pages[basePage].update(routeParam) === true) {
+    setRouteTitle(basePage, routeParam);
+    return;
   }
 
   _viewGeneration++;
@@ -1564,7 +1700,7 @@ window.addEventListener('theme-changed', () => {
   }, 300);
 });
 window.addEventListener('timestamp-mode-changed', () => {
-  window.dispatchEvent(new CustomEvent('theme-refresh'));
+  window.dispatchEvent(new CustomEvent('theme-refresh', { detail: { timestampsChanged: true } }));
 });
 window.addEventListener('DOMContentLoaded', () => {
   connectWS();

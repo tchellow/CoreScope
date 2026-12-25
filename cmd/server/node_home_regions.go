@@ -247,7 +247,7 @@ func (o *StoreObs) receivedDirectAdvert(tx *StoreTx) bool {
 	return o.reception.kind == advertMissingFrame && len(tx.Observations) == 1 &&
 		tx.AdvertRouteEvidence&packetpath.AdvertFlood == 0 &&
 		!o.isOwnTransmission() && emptyOrMissingPath(o.PathJSON) &&
-		packetpath.AdvertRouteEvidence(tx.RawHex) == packetpath.AdvertDirectEmptyPath
+		tx.frameRouteEvidence() == packetpath.AdvertDirectEmptyPath
 }
 
 // A later TX cannot supply direct evidence for a reception. Folding two
@@ -258,6 +258,13 @@ func (o *StoreObs) mergeAdvertReception(id int, b advertReception) {
 		return
 	}
 	a := &o.reception
+	// Unframed receptions with the same valid, nonempty path still supply
+	// that path to hop analytics. Empty paths must not borrow a DIRECT frame.
+	if a.kind == advertMissingFrame && b.kind == advertMissingFrame {
+		if n, ok := o.regionHopCount(); ok && n > 0 {
+			return
+		}
+	}
 	if a.kind == advertMissingFrame {
 		a.kind = advertReceived
 	}

@@ -447,6 +447,72 @@
     };
   }
 
+  // #2582 — where each column of corner panels may begin so it never
+  // covers the fixed chrome above it. The left column sits under the MESH LIVE header;
+  // the right column under Leaflet's top-right controls (zoom, layers,
+  // fullscreen, settings), and under the header too when the header is
+  // wide enough to reach the right column. Rects are viewport rects from
+  // getBoundingClientRect(); the result is px from the top of .live-page,
+  // or null when there is nothing to clear in that column. A missing or
+  // zero-height (hidden) element clears nothing. Pure, see
+  // test-live-overlay-clearance.js.
+  function computeOverlayClearance(page, header, controls, rightColWidth, gap) {
+    function bottomOf(r) { return (r && r.height > 0) ? r.bottom - page.top : null; }
+    var headerBottom = bottomOf(header);
+    var controlsBottom = bottomOf(controls);
+    var right = controlsBottom;
+    if (headerBottom != null && header.right > page.right - rightColWidth) {
+      right = right == null ? headerBottom : Math.max(right, headerBottom);
+    }
+    return {
+      left: headerBottom == null ? null : Math.ceil(headerBottom + gap),
+      right: right == null ? null : Math.ceil(right + gap)
+    };
+  }
+  if (typeof window !== 'undefined') { window.computeOverlayClearance = computeOverlayClearance; }
+
+  // Publish computeOverlayClearance() as --live-clear-left / --live-clear-right
+  // on .live-page. live.css caps the legend's height and offsets its top from
+  // these, so on a short window it scrolls instead of growing up under the
+  // top nav and over the map controls. Re-measured when the header (collapse,
+  // wrap), the Leaflet control stack or the legend change size, and on window
+  // resize. Torn down in destroy() like the VCR tracker above.
+  var _overlayClearanceCleanup = null;
+  function initOverlayClearanceTracker() {
+    if (_overlayClearanceCleanup) { try { _overlayClearanceCleanup(); } catch (_) {} _overlayClearanceCleanup = null; }
+    var page = document.querySelector('.live-page');
+    if (!page) return;
+    var header = document.getElementById('liveHeader');
+    var controls = page.querySelector('.leaflet-top.leaflet-right');
+    var legend = document.getElementById('liveLegend');
+    function rectOf(el) { return el ? el.getBoundingClientRect() : null; }
+    function setVar(name, px) {
+      if (px == null) page.style.removeProperty(name);
+      else page.style.setProperty(name, px + 'px');
+    }
+    function publish() {
+      // offsetWidth ignores the slide-out transform of a hidden legend; 12px
+      // is the legend's right inset (.live-overlay[data-position="br"]).
+      var colWidth = ((legend && legend.offsetWidth) || 260) + 12;
+      var c = computeOverlayClearance(page.getBoundingClientRect(), rectOf(header), rectOf(controls), colWidth, 10);
+      setVar('--live-clear-left', c.left);
+      setVar('--live-clear-right', c.right);
+    }
+    publish();
+    var ro = null;
+    if (typeof ResizeObserver === 'function') {
+      try {
+        ro = new ResizeObserver(publish);
+        [header, controls, legend].forEach(function (el) { if (el) ro.observe(el); });
+      } catch (_) { ro = null; }
+    }
+    window.addEventListener('resize', publish);
+    _overlayClearanceCleanup = function () {
+      if (ro) { try { ro.disconnect(); } catch (_) {} ro = null; }
+      window.removeEventListener('resize', publish);
+    };
+  }
+
   function vcrSetMode(mode) {
     VCR.mode = mode;
     if (mode !== 'LIVE' && !VCR.frozenNow) VCR.frozenNow = Date.now();
@@ -844,7 +910,7 @@
       id: pkt.id, hash: pkt.hash,
       raw: pkt.raw_hex,
       // The "Multibyte only" filter reads the hash size from these.
-      raw_hex: pkt.raw_hex, route_type: pkt.route_type,
+      raw_hex: pkt.raw_hex, frame_head: pkt.frame_head, route_type: pkt.route_type,
       path_json: pkt.path_json,
       resolved_path: pkt.resolved_path,
       _ts: new Date(pkt.timestamp || pkt.created_at).getTime(),
@@ -1323,6 +1389,7 @@
         <div class="live-overlay live-legend" id="liveLegend" role="region" aria-label="${tr('Map legend')}">
           <div class="panel-header">
             <button class="panel-corner-btn" data-panel="liveLegend" title="${tr('Move panel to next corner')}" aria-label="${tr('Move panel to next corner')}">◫</button>
+            <button class="feed-hide-btn" id="legendCloseBtn" title="${tr('Hide legend')}" aria-label="${tr('Hide legend')}"><svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-x"/></svg></button>
           </div>
           <div class="panel-content">
           <h3 class="legend-title">${tr('PACKET TYPES')}</h3>
@@ -1336,6 +1403,7 @@
             <li><span class="live-ring live-ring--repeater" aria-hidden="true"></span> ${tr('Bright white ring — repeater')}</li>
             <li><span class="live-ring live-ring--other" aria-hidden="true"></span> ${tr('Faded ring — companion / sensor / room')}</li>
           </ul>
+          ${window.LocationPrivacy ? window.LocationPrivacy.slotHtml('legend') : ''}
           </div>
         </div>
 
@@ -1635,6 +1703,7 @@
     connectWS();
     initResizeHandler();
     initVCRHeightTracker();
+    initOverlayClearanceTracker();
     startRateCounter();
 
     // Check for packet replay from packets page (single or array of observations)
@@ -1981,6 +2050,7 @@
     // Legend toggle for mobile (#60)
     const legendEl = document.getElementById('liveLegend');
     const legendToggleBtn = document.getElementById('legendToggleBtn');
+    if (window.LocationPrivacy && legendEl) window.LocationPrivacy.hydrate(legendEl);
 
     // ── Live header / controls toggles (#1178, #1179) ──────────────────────
     // At narrow viewports (≤768px) the header collapses to a single
@@ -2149,20 +2219,24 @@
     // ───────────────────────────────────────────────────────────────────────
 
     if (legendToggleBtn && legendEl) {
+      // #2582 — the palette button only ever SHOWS the legend. It sits in the same
+      // bottom-right spot, under the legend, so it is hidden while the
+      // legend is open; the close button in the legend's own header
+      // (#legendCloseBtn) hides the legend. That header stays on screen
+      // because live.css keeps it below the top nav and the map controls.
+      const legendCloseBtn = document.getElementById('legendCloseBtn');
+      const setLegendHidden = (hidden) => {
+        legendEl.classList.toggle('hidden', hidden);
+        legendToggleBtn.hidden = !hidden;
+        try { localStorage.setItem('live-legend-hidden', String(hidden)); } catch (_) { /* ignore */ }
+      };
       // Restore legend collapsed state from localStorage (#279)
-      try {
-        if (localStorage.getItem('live-legend-hidden') === 'true') {
-          legendEl.classList.add('hidden');
-          legendToggleBtn.setAttribute('aria-label', tr('Show legend'));
-          legendToggleBtn.innerHTML = '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-palette"/></svg>';
-        }
-      } catch (_) { /* private browsing / storage disabled */ }
-      legendToggleBtn.addEventListener('click', () => {
-        const nowHidden = legendEl.classList.toggle('hidden');
-        legendToggleBtn.setAttribute('aria-label', nowHidden ? tr('Show legend') : tr('Hide legend'));
-        legendToggleBtn.innerHTML = nowHidden ? '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-palette"/></svg>' : '<svg class="ph-icon" aria-hidden="true"><use href="/icons/phosphor-sprite.svg#ph-x"/></svg>';
-        try { localStorage.setItem('live-legend-hidden', String(nowHidden)); } catch (_) { /* ignore */ }
-      });
+      let startHidden = false;
+      try { startHidden = localStorage.getItem('live-legend-hidden') === 'true'; } catch (_) { /* private browsing / storage disabled */ }
+      legendEl.classList.toggle('hidden', startHidden);
+      legendToggleBtn.hidden = !startHidden;
+      legendToggleBtn.addEventListener('click', () => setLegendHidden(false));
+      if (legendCloseBtn) legendCloseBtn.addEventListener('click', () => setLegendHidden(true));
     }
 
     // Populate role legend from shared roles.js
@@ -2233,6 +2307,7 @@
     function closeNodeDetail() {
       activeNodeDetailKey = null;
       nodeDetailPanel.classList.add('hidden');
+      if (window.LocationPrivacy) window.LocationPrivacy.pinUncertainty(map, null);
       nodeDetailBackdrop.classList.remove('active');
     }
     document.getElementById('nodeDetailClose').addEventListener('click', closeNodeDetail);
@@ -2534,6 +2609,10 @@
 
   async function showNodeDetail(pubkey) {
     activeNodeDetailKey = pubkey;
+    if (window.LocationPrivacy) {
+      const mk = nodeMarkers[pubkey];
+      window.LocationPrivacy.pinUncertainty(map, (mk && mk._lpLatLng) || null);
+    }
     const panel = document.getElementById('liveNodeDetail');
     const content = document.getElementById('nodeDetailContent');
     panel.classList.remove('hidden');
@@ -3033,6 +3112,7 @@
     });
 
     marker.on('click', () => showNodeDetail(n.public_key));
+    if (window.LocationPrivacy) window.LocationPrivacy.bindUncertainty(map, marker, [n.lat, n.lon]);
 
     marker._baseColor = color;
     marker._baseSize = sizePx;
@@ -3311,7 +3391,7 @@
     for (var i = 0; i < packets.length; i++) {
       var p = packets[i];
       var size = window.MC_packetHashSize
-        ? window.MC_packetHashSize(p.raw_hex, p.route_type)
+        ? window.MC_packetHashSize(p.raw_hex || p.frame_head, p.route_type)
         : 0;
       if (size > 0) return size >= 2;
     }
@@ -4750,6 +4830,7 @@
     if (map) { window.MC_safeRemoveMap(map); map = null; }
     if (_resizeCleanup) { _resizeCleanup(); _resizeCleanup = null; }
     if (_vcrHeightCleanup) { try { _vcrHeightCleanup(); } catch (_) {} _vcrHeightCleanup = null; }
+    if (_overlayClearanceCleanup) { try { _overlayClearanceCleanup(); } catch (_) {} _overlayClearanceCleanup = null; }
     // Restore #app height to CSS default
     const appEl = document.getElementById('app');
     if (appEl) appEl.style.height = '';

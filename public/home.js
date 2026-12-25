@@ -475,7 +475,8 @@
         <div class="home-stat"><div class="val">${s.totalTransmissions ?? s.totalPackets ?? '—'}</div><div class="lbl" title="${tr('Distinct packets the server has loaded')}">${tr('Packets')}</div></div>
         <div class="home-stat"><div class="val">${s.totalNodes ?? '—'}</div><div class="lbl">${tr('Nodes')}</div></div>
         <div class="home-stat"><div class="val">${s.totalObservers ?? '—'}</div><div class="lbl">${tr('Observers')}</div></div>
-        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl" title="${tr('A packet that five observers heard counts five times')}">${tr('Receptions, 24h')}</div></div>
+        <div class="home-stat"><div class="val">${s.packetsLast24h ?? '—'}</div><div class="lbl">${tr('Reports, 24h')}</div></div>
+        <p class="home-stats-note text-muted text-center">${tr('Several observers can report the same packet. Reports include receptions (RX) and transmissions (TX). Repeater firmware may count traffic observers miss.')}</p>
       `;
     } catch {}
   }

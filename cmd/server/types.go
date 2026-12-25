@@ -374,6 +374,9 @@ type TransmissionResp struct {
 	Direction        interface{}       `json:"direction"`
 	Score            interface{}       `json:"score,omitempty"`
 	Observations     []ObservationResp `json:"observations,omitempty"`
+	LocationHidden   bool              `json:"location_hidden,omitempty"` // located advert, served redacted
+	FrameBytes       int               `json:"frame_bytes,omitempty"`     // hidden packet: frame length
+	FrameHead        string            `json:"frame_head,omitempty"`      // hidden packet: header and path bytes, hex
 }
 
 type ObservationResp struct {
@@ -391,6 +394,9 @@ type ObservationResp struct {
 	Direction      interface{} `json:"direction,omitempty"`
 	RawHex         interface{} `json:"raw_hex,omitempty"`
 	Timestamp      interface{} `json:"timestamp"`
+	LocationHidden bool        `json:"location_hidden,omitempty"` // located advert, served redacted
+	FrameBytes     int         `json:"frame_bytes,omitempty"`     // hidden packet: frame length
+	FrameHead      string      `json:"frame_head,omitempty"`      // hidden packet: header and path bytes, hex
 }
 
 type GroupedPacketResp struct {
@@ -1033,6 +1039,9 @@ type ObserverResp struct {
 	// field). UI tri-state badge renders nothing when nil so legacy
 	// rows don't masquerade as confirmed repeaters (PR #1624 MAJOR-2).
 	CanRelay *bool `json:"can_relay,omitempty"`
+	// Role is the firmware role the observer reported in its /status, null
+	// when it never did (#2733). NodeRole is the role of the node it matches.
+	Role *string `json:"role"`
 	// RadioHistory is every setting the observer reported, oldest first
 	// (#1869). Only on GET /api/observers/{id}.
 	RadioHistory []RadioStint `json:"radio_history,omitempty"`
@@ -1054,12 +1063,22 @@ type SnrDistributionEntry struct {
 	Count int    `json:"count"`
 }
 
+// ObserverDirectionCounts counts retained reports, including distinct paths
+// for the same transmission. Missing and unrecognized directions stay unknown.
+type ObserverDirectionCounts struct {
+	RX      int `json:"rx"`
+	TX      int `json:"tx"`
+	Unknown int `json:"unknown"`
+}
+
 type ObserverAnalyticsResponse struct {
 	Timeline        []TimeBucket             `json:"timeline"`
 	PacketTypes     map[string]int           `json:"packetTypes"`
 	NodesTimeline   []TimeBucket             `json:"nodesTimeline"`
 	SnrDistribution []SnrDistributionEntry   `json:"snrDistribution"`
 	RecentPackets   []map[string]interface{} `json:"recentPackets"`
+
+	ReportsByDirection ObserverDirectionCounts `json:"reportsByDirection"`
 }
 
 // ─── Traces ────────────────────────────────────────────────────────────────────
@@ -1159,6 +1178,9 @@ type ClientConfigResponse struct {
 	LOS *LOSClientConfig `json:"los,omitempty"`
 	// Present only when planner.enabled (planner_config.go).
 	Planner *PlannerClientConfig `json:"planner,omitempty"`
+	// Present only when locationPrivacy is on: served positions are
+	// approximate, within radiusM (location_privacy.go).
+	LocationPrivacy *ClientLocationPrivacy `json:"locationPrivacy,omitempty"`
 	// Present only when ducting.enabled (ducting_config.go).
 	Ducting *DuctingClientConfig `json:"ducting,omitempty"`
 }

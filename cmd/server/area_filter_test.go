@@ -190,7 +190,7 @@ func TestAnalyticsHashSizesAreaFilter(t *testing.T) {
 		})
 	}
 	for area, want := range map[string]int{"": 3, "BEL": 1, "NONE": 0} {
-		res := s.computeAnalyticsHashSizesWithCapability("", area)
+		res := s.computeAnalyticsHashSizesWithCapability("", area, TimeWindow{})
 		if got := res["distribution"].(map[string]int)["2"]; got != want {
 			t.Errorf("area %q: %d packets with 2-byte hops, want %d", area, got, want)
 		}
@@ -279,6 +279,36 @@ func TestAnalyticsRFAreaFilter(t *testing.T) {
 	total, _ := result["totalTransmissions"].(int)
 	if total != 1 {
 		t.Errorf("want totalTransmissions=1 for BEL, got %d", total)
+	}
+}
+
+// Two observers report the first advert. Only one reports the second
+// advert and the message without an attributable sender.
+func TestAnalyticsRFRegionAndArea(t *testing.T) {
+	srv, router := setupTestServer(t)
+	srv.cfg.Areas = map[string]AreaEntry{
+		"LOCAL": {Label: "Local", Polygon: [][2]float64{{37, -123}, {38, -123}, {38, -121}, {37, -121}}},
+		"EMPTY": {Label: "Empty", Polygon: [][2]float64{{10, 10}, {11, 10}, {11, 11}}},
+	}
+	srv.store.config = srv.cfg
+
+	for _, tc := range []struct {
+		query           string
+		reports, hashes int
+	}{
+		{"", 4, 3},
+		{"region=SJC", 3, 3},
+		{"area=LOCAL", 3, 2},
+		{"region=SJC&area=LOCAL", 2, 2},
+		{"region=SJC,SFO&area=LOCAL", 3, 2},
+		{"region=SJC&area=EMPTY", 0, 0},
+	} {
+		var got RFAnalyticsResponse
+		getJSON(t, router, "/api/analytics/rf?"+tc.query, &got)
+		if got.TotalAllPackets != tc.reports || got.TotalTransmissions != tc.hashes {
+			t.Errorf("%q: got %d reports and %d hashes, want %d and %d", tc.query,
+				got.TotalAllPackets, got.TotalTransmissions, tc.reports, tc.hashes)
+		}
 	}
 }
 

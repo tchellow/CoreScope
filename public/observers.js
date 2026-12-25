@@ -149,8 +149,7 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
   let obsSkewMap = {}; // observerID → {offsetSec, samples}
   let obsAirtimeMap = {}; // #661 observerID → tx_airtime_pct_1h
   let obsAirtimeWarnPct; // #661 duty_cycle_warn_pct from the summary
-  let wsHandler = null;
-  let refreshTimer = null;
+  let stopRefresh = null;
   let regionChangeHandler = null;
   let _obsSortCtl = null; // #1641 r1 finding #6: tracked TableSort controller for destroy-before-reinit
   let _mqttPanelTeardown = null; // #1043: teardown fn for the MQTT status panel timer
@@ -186,9 +185,10 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
       _mqttPanelTeardown = window.MqttStatusPanel.mount(document.getElementById('mqttStatusPanel'));
     }
     regionChangeHandler = RegionFilter.onChange(function () { render(); });
-    loadObservers();
-    // Event delegation for data-action buttons
-    app.addEventListener('click', function (e) {
+    stopRefresh = startRefresh();
+    // The router reuses #app across visits. Delegate to this visit's page.
+    const page = app.querySelector('.observers-page');
+    page.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-action]');
       if (btn && btn.dataset.action === 'obs-refresh') loadObservers({ bust: true });
       if (btn && btn.dataset.action === 'compare-observers') {
@@ -221,7 +221,7 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
       }
     });
     // #209 — Keyboard accessibility for observer rows
-    app.addEventListener('keydown', function (e) {
+    page.addEventListener('keydown', function (e) {
       // #1562 — Last-updated pill (role=button) supports Enter/Space to
       // force a fresh fetch, matching click behavior on data-action="obs-refresh".
       var refreshBtn = e.target.closest('[data-action="obs-refresh"]');
@@ -240,18 +240,47 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
       }
       location.hash = row.dataset.value;
     });
-    // Auto-refresh every 30s
-    refreshTimer = setInterval(loadObservers, 30000);
-    wsHandler = debouncedOnWS(function (msgs) {
-      if (msgs.some(function (m) { return m.type === 'packet'; })) loadObservers();
+  }
+
+  function startRefresh() {
+    let stopVisible = document.hidden ? null : refreshWhileVisible(false);
+    function pause() {
+      ++_loadObserversReqId;
+      if (stopVisible) stopVisible();
+      stopVisible = null;
+    }
+    function visibilityChanged() {
+      if (document.hidden) pause();
+      else if (!stopVisible) stopVisible = refreshWhileVisible(true);
+    }
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return function () {
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      pause();
+    };
+  }
+
+  function refreshWhileVisible(bust) {
+    // A queued timer or WS batch can still run after the tab becomes visible again.
+    let active = true;
+    function refresh() {
+      if (active && !document.hidden) loadObservers();
+    }
+    const timer = setInterval(refresh, 30000);
+    const wsHandler = debouncedOnWS(function (msgs) {
+      if (msgs.some(function (m) { return m.type === 'packet'; })) refresh();
     });
+    loadObservers({ bust });
+    return function () {
+      active = false;
+      clearInterval(timer);
+      offWS(wsHandler);
+    };
   }
 
   function destroy() {
-    if (wsHandler) offWS(wsHandler);
-    wsHandler = null;
-    if (refreshTimer) clearInterval(refreshTimer);
-    refreshTimer = null;
+    if (stopRefresh) stopRefresh();
+    stopRefresh = null;
     if (regionChangeHandler) RegionFilter.offChange(regionChangeHandler);
     regionChangeHandler = null;
     if (_obsSortCtl && typeof _obsSortCtl.destroy === 'function') {
@@ -406,7 +435,7 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
         <caption class="sr-only">${tr('Observer status and statistics')}</caption>
         <thead><tr>
           <th scope="col" data-priority="1" data-sort-key="status" data-type="numeric">${tr('Status')}</th><th scope="col" data-priority="1" data-sort-key="name">${tr('Name')}</th><th scope="col" data-priority="3" data-sort-key="region">${tr('Region')}</th><th scope="col" data-priority="2" data-sort-key="last_seen" data-type="numeric" title="${tr('Last message of any kind from this observer: a status message or a packet')}">${tr('Last Message')}</th><th scope="col" data-priority="2" data-sort-key="last_packet_at" data-type="numeric">${tr('Last Packet')}</th><th scope="col" data-priority="3" data-sort-key="neighbors" data-type="numeric" title="${tr('Latest /neighbors report: when it arrived and how many neighbors it named')}">${tr('Neighbors')}</th>
-          <th scope="col" data-priority="3" data-sort-key="packet_health" data-type="numeric">${tr('Packet Health')}</th><th scope="col" data-priority="4" data-sort-key="packet_count" data-type="numeric">${tr('Total Packets')}</th><th scope="col" data-priority="3" data-sort-key="packets_hour" data-type="numeric" title="${tr('Reports in the last hour: a packet heard over two paths counts twice, and the observer\'s own transmissions count too')}">${tr('Reports/Hour')}</th><th scope="col" data-priority="3" data-sort-key="airtime_1h" data-type="numeric" title="${tr('TX airtime share over the last hour (duty cycle)')}">TX 1h</th><th scope="col" data-priority="4" data-sort-key="clock_offset" data-type="numeric">${tr('Clock Offset')}</th><th scope="col" data-priority="4" data-sort-key="uptime" data-type="numeric" title="${tr('Time since this observer was first seen here, not the device\'s uptime (that is on its detail page)')}">${tr('Known for')}</th><th scope="col" data-priority="4" data-sort-key="firmware">${tr('Firmware')}</th><th scope="col" data-priority="4" data-sort-key="client_version">${tr('Client')}</th>
+          <th scope="col" data-priority="3" data-sort-key="packet_health" data-type="numeric">${tr('Packet Health')}</th><th scope="col" data-priority="4" data-sort-key="packet_count" data-type="numeric">${tr('Total Packets')}</th><th scope="col" data-priority="3" data-sort-key="packets_hour" data-type="numeric" title="${tr('Reports in the last hour: a packet heard over two paths counts twice, and the observer\'s own transmissions count too')}">${tr('Reports/Hour')}</th><th scope="col" data-priority="3" data-sort-key="airtime_1h" data-type="numeric" title="${tr('TX airtime share over the last hour (duty cycle)')}">TX 1h</th><th scope="col" data-priority="4" data-sort-key="clock_offset" data-type="numeric">${tr('Clock Offset')}</th><th scope="col" data-priority="4" data-sort-key="uptime" data-type="numeric" title="${tr('Time since this observer was first seen here, not the device\'s uptime (that is on its detail page)')}">${tr('Known for')}</th><th scope="col" data-priority="3" data-sort-key="role" data-empty-last title="${tr('Firmware role from the observer\'s last status message that named one')}">${tr('Role')}</th><th scope="col" data-priority="4" data-sort-key="firmware">${tr('Firmware')}</th><th scope="col" data-priority="4" data-sort-key="client_version">${tr('Client')}</th>
           <th scope="col" data-priority="1" class="col-compare-select" style="width:32px"><span class="sr-only">${tr('Select for compare')}</span></th>
         </tr></thead>
         <tbody>${filtered.map(o => {
@@ -451,6 +480,7 @@ window.preserveCompareSelection = function preserveCompareSelection(prevIds, tbo
               return renderSkewBadge(sev, sk.offsetSec) + ' <span class="text-muted" title="' + tr('Computed from {count} multi-observer packets. Positive = observer ahead of consensus.', { count: sk.samples }) + '">(' + sk.samples + ')</span>';
             })()}</td>
             <td data-value="${_uptimeMs}">${uptimeStr(o.first_seen)}</td>
+            <td data-testid="obs-cell-role" data-value="${o.role ? escapeHtml(observerRoleLabel(o.role)) : ''}">${o.role ? escapeHtml(observerRoleLabel(o.role)) : '<span class="text-muted">' + tr('Unknown') + '</span>'}</td>
             <td data-testid="obs-cell-firmware" data-value="${escapeHtml(String(o.firmware || ''))}" class="mono"${o.firmware ? ` title="${escapeHtml(String(o.firmware))}"` : ''}>${o.firmware ? escapeHtml(truncateBuildSuffix(String(o.firmware))) : '<span class="text-muted">—</span>'}</td>
             <td data-testid="obs-cell-client-version" data-value="${escapeHtml(String(o.client_version || ''))}" class="mono"${o.client_version ? ` title="${escapeHtml(String(o.client_version))}"` : ''}>${o.client_version ? escapeHtml(String(o.client_version)) : '<span class="text-muted">—</span>'}</td>
             <td class="col-compare-select" onclick="event.stopPropagation()" style="text-align:center">

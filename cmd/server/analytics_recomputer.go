@@ -352,7 +352,7 @@ func (s *PacketStore) StartAnalyticsRecomputers(defaultInterval time.Duration, o
 	)
 	s.recompRF = newAnalyticsRecomputer(
 		"rf", pickInterval(ov.RF, defaultInterval),
-		func() interface{} { return s.computeAnalyticsRF("", "", TimeWindow{}) },
+		func() interface{} { return s.computeAnalyticsRF(nil, "", TimeWindow{}) },
 	)
 	s.recompDistance = newAnalyticsRecomputer(
 		"distance", pickInterval(ov.Distance, defaultInterval),
@@ -360,7 +360,7 @@ func (s *PacketStore) StartAnalyticsRecomputers(defaultInterval time.Duration, o
 	)
 	s.recompChannels = newAnalyticsRecomputer(
 		"channels", pickInterval(ov.Channels, defaultInterval),
-		func() interface{} { return s.computeAnalyticsChannels("", "", TimeWindow{}) },
+		func() interface{} { return s.computeAnalyticsChannels(nil, "", TimeWindow{}) },
 	)
 	s.recompHashCollisions = newAnalyticsRecomputer(
 		"hash-collisions", pickInterval(ov.HashCollisions, defaultInterval),
@@ -368,7 +368,7 @@ func (s *PacketStore) StartAnalyticsRecomputers(defaultInterval time.Duration, o
 	)
 	s.recompHashSizes = newAnalyticsRecomputer(
 		"hash-sizes", pickInterval(ov.HashSizes, defaultInterval),
-		func() interface{} { return s.computeAnalyticsHashSizesWithCapability("", "") },
+		func() interface{} { return s.computeAnalyticsHashSizesWithCapability("", "", TimeWindow{}) },
 	)
 	s.recompRoles = newAnalyticsRecomputer(
 		"roles", pickInterval(ov.Roles, defaultInterval),
@@ -385,7 +385,7 @@ func (s *PacketStore) StartAnalyticsRecomputers(defaultInterval time.Duration, o
 	s.recompRetransmissions = newAnalyticsRecomputer(
 		"retransmissions", defaultInterval,
 		func() interface{} {
-			return s.computeRetransmissionPressure("", TimeWindow{}, retransmissionDefaultBucket)
+			return s.computeRetransmissionPressure(analyticsRegion{}, TimeWindow{}, retransmissionDefaultBucket)
 		},
 	)
 	// Feeds the node-health "Heard By" card. Not an analytics endpoint,

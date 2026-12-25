@@ -319,6 +319,10 @@ window.ObserverDetailNaiveBanner = {
           <div class="stat-label">${tr('Status')}</div>
           <div class="stat-value"><span class="health-dot ${statusCls}"><svg class="ph-icon" aria-hidden="true" focusable="false"><use href="/icons/phosphor-sprite.svg#ph-circle-fill"></use></svg></span> ${statusLabel}</div>
         </div>
+        <div class="stat-card" data-testid="obs-detail-role">
+          <div class="stat-label" title="${tr('Firmware role from the observer\'s last status message that named one')}">${tr('Role')}</div>
+          <div class="stat-value">${obs.role ? escapeHtml(observerRoleLabel(obs.role)) : '<span class="text-muted">' + tr('Unknown') + '</span>'}</div>
+        </div>
         <div class="stat-card">
           <div class="stat-label">${tr('Relay')}</div>
           <div class="stat-value">${obs.can_relay === false ? '<span class="badge-listener" title="' + tr('Firmware reported repeat:off — excluded from path-hop disambiguator (#1290)') + '">' + tr('listener') + '</span>' : (obs.can_relay === true ? '<span class="badge-repeater" title="' + tr('Firmware reported repeat:on — eligible as a path hop') + '">' + tr('repeater') + '</span>' : '<span class="text-muted" title="' + tr('No repeat field received yet — unknown until firmware publishes a /status') + '">—</span>')}</div>
@@ -365,6 +369,7 @@ window.ObserverDetailNaiveBanner = {
         <div class="stat-card">
           <div class="stat-label">${tr('Total Packets')}</div>
           <div class="stat-value">${(obs.packet_count || 0).toLocaleString()}</div>
+          <div class="text-muted" style="font-size:12px;margin-top:4px">${tr('CoreScope’s running count of packet reports, independent of the selected window.')}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label" title="${tr('Reports in the last hour: a packet heard over two paths counts twice, and the observer\'s own transmissions count too')}">${tr('Reports/Hour')}</div>
@@ -418,15 +423,37 @@ window.ObserverDetailNaiveBanner = {
     el.setAttribute('aria-busy', 'false');
   }
 
+  function renderDirectionCounts(reports) {
+    // Older servers have no breakdown. Never infer totals from the 20 recent rows.
+    if (!reports) return '';
+    const counts = [reports.rx, reports.tx, reports.unknown].map(value =>
+      typeof value === 'string' && value.trim() ? Number(value) : value);
+    if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return '';
+    const [rx, tx, unknown] = counts.map(n => n.toLocaleString());
+    return `<div class="text-muted" id="obsDirectionCounts" style="font-size:12px;margin-bottom:8px">${tr('Retained reports in the selected window · Received (RX) {rx} · Transmitted (TX) {tx} · Unknown {unknown}', { rx, tx, unknown })}</div>`;
+  }
+
   function renderAnalytics(analytics) {
     const el = document.getElementById('obsAnalytics');
     if (!el) return;
+    // The timeline includes transmissions. Only the histogram counts received
+    // SNR readings, including those at 0 dB.
+    const readings = analytics.snrDistribution?.reduce((sum, band) => sum + Number(band.count), 0);
+    let summary = tr('SNR readings unavailable.');
+    if (readings > 0) {
+      summary = trn(readings, '{count} SNR reading', '{count} SNR readings', { count: readings.toLocaleString() });
+    } else if (readings === 0 && analytics.timeline) {
+      summary = analytics.timeline.some(bucket => bucket.count > 0)
+        ? tr('No SNR readings for the reports in this period.')
+        : tr('No reports in this period.');
+    }
     chartDefaults();
     el.innerHTML = `
       <div class="obs-charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px">
         <div class="chart-card" style="padding:12px">
-          <h3 style="margin:0 0 8px;font-size:0.95em">${tr('Packets Over Time')}</h3>
-          <canvas id="obsTimeChart" role="img" aria-label="Packets over time chart"></canvas>
+          <h3 style="margin:0 0 8px;font-size:0.95em">${tr('Reports Over Time')}</h3>
+          ${renderDirectionCounts(analytics.reportsByDirection)}
+          <canvas id="obsTimeChart" role="img" aria-label="${tr('Reports over time chart')}"></canvas>
         </div>
         <div class="chart-card" style="padding:12px">
           <h3 style="margin:0 0 8px;font-size:0.95em">${tr('Packet Types')}</h3>
@@ -439,7 +466,9 @@ window.ObserverDetailNaiveBanner = {
         </div>
         <div class="chart-card" style="padding:12px">
           <h3 style="margin:0 0 8px;font-size:0.95em">${tr('SNR Distribution')}</h3>
-          <canvas id="obsSnrChart" role="img" aria-label="SNR distribution chart"></canvas>
+          <p class="text-muted mb-8" id="obsSnrSummary">${summary}</p>
+          <canvas id="obsSnrChart" role="img" aria-label="SNR distribution chart"
+            ${readings > 0 ? 'aria-describedby="obsSnrSummary"' : 'aria-hidden="true"'}></canvas>
         </div>
       </div>
       <div style="margin-top:20px">
@@ -457,7 +486,7 @@ window.ObserverDetailNaiveBanner = {
     if (analytics.nodesTimeline && analytics.nodesTimeline.length > 0) {
       renderNodesChart(analytics.nodesTimeline);
     }
-    if (analytics.snrDistribution && analytics.snrDistribution.length > 0) {
+    if (readings > 0) {
       renderSnrChart(analytics.snrDistribution);
     }
     if (analytics.recentPackets) {
@@ -473,7 +502,7 @@ window.ObserverDetailNaiveBanner = {
       data: {
         labels: window.ObserverDetailBucketLabels.labels(timeline, currentDays),
         datasets: [{
-          label: tr('Packets'),
+          label: tr('Reports'),
           data: timeline.map(t => t.count),
           backgroundColor: CHART_COLORS[0] + '80',
           borderColor: CHART_COLORS[0],
@@ -571,7 +600,11 @@ window.ObserverDetailNaiveBanner = {
     el.innerHTML = `<table class="data-table" style="font-size:0.85em">
       <thead><tr><th scope="col">${tr('Time')}</th><th scope="col">${tr('Type')}</th><th scope="col">${tr('Hash')}</th><th scope="col">SNR</th><th scope="col">RSSI</th><th scope="col">${tr('Hops')}</th></tr></thead>
       <tbody>${packets.map(p => {
-        const decoded = typeof p.decoded_json === 'string' ? JSON.parse(p.decoded_json) : (p.decoded_json || {});
+        const direction = String(p.direction || '').trim().toLowerCase();
+        const tx = direction === 'tx';
+        const label = tx ? '<abbr title="Transmitted by this observer">TX</abbr>'
+          : direction === 'rx' ? '<abbr title="Received by this observer">RX</abbr>'
+          : '<abbr title="Direction unknown">?</abbr>';
         const rawHops = typeof p.path_json === 'string' ? JSON.parse(p.path_json) : (p.path_json || []);
         // #1689 r1 (adv #3): honor the customizer "hide 1-byte path hops"
         // toggle for the hops-count column. Counting raw hops here was
@@ -583,10 +616,10 @@ window.ObserverDetailNaiveBanner = {
         const typeName = window.PayloadLabels.api.displayName(p.payload_type);
         return `<tr style="cursor:pointer" tabindex="0" role="row" data-action="navigate" data-value="#/packets/${p.hash || p.id}">
           <td>${timeAgo(p.timestamp)}</td>
-          <td>${typeName}</td>
+          <td>${typeName}<br>${label}</td>
           <td class="mono" style="font-size:0.85em">${(p.hash || '').substring(0, 10)}</td>
-          <td>${p.snr != null ? Number(p.snr).toFixed(1) : '—'}</td>
-          <td>${p.rssi != null ? p.rssi : '—'}</td>
+          <td>${!tx && p.snr != null ? Number(p.snr).toFixed(1) : '—'}</td>
+          <td>${!tx && p.rssi != null ? p.rssi : '—'}</td>
           <td>${hops.length}</td>
         </tr>`;
       }).join('')}</tbody>

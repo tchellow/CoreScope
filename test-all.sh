@@ -23,6 +23,7 @@ node tests/unit/test-subpath-signal-rounding.js
 node tests/unit/test-anl1-tooltip-render.js
 node tests/unit/test-anonymous-mode.js
 node tests/unit/test-api-base.js
+node tests/unit/test-api-bench.js
 node tests/unit/test-area-filter.js
 node tests/unit/test-beta-ui.js
 node tests/unit/test-channel-color-picker.js
@@ -60,11 +61,14 @@ node tests/unit/test-drag-manager.js
 node tests/unit/test-e2e-coverage.js
 node tests/unit/test-direct-rf-heard-by.js
 node tests/unit/test-embed-mode-1369.js
+node tests/unit/test-short-node-subroute-2714.js
 node tests/unit/test-software-render.js
 node tests/unit/test-static-build.js
 node tests/unit/test-web-container.js
 node tests/unit/test-theme-url-param-2236.js
 node tests/unit/test-fetch-all-nodes-pagination.js
+node tests/unit/test-throttled-refresher.js
+node tests/unit/test-map-node-load-order.js
 node tests/unit/test-fluid-scaffolding.js
 node tests/unit/test-frontend-helpers.js
 node tests/unit/test-tools-landing-planner.js
@@ -83,6 +87,7 @@ node tests/unit/test-issue-1189-composed-cell.js
 node tests/unit/test-issue-1189-live-iata-badge.js
 node tests/unit/test-issue-1279-p2-code-filter.js
 node tests/unit/test-issue-1293-marker-shapes.js
+node tests/unit/test-role-legend-shapes.js
 node tests/unit/test-issue-1356-map-a11y.js
 node tests/unit/test-issue-1360-pill-letter-count.js
 node tests/unit/test-issue-1361-cb-presets.js
@@ -97,6 +102,7 @@ node tests/unit/test-issue-1415-packets-layout.js
 node tests/unit/test-issue-1418-cb-preset-ramp.js
 node tests/unit/test-issue-1418-deeplink-hops-channels.js
 node tests/unit/test-map-deeplink-path-params.js
+node tests/unit/test-location-privacy.js
 node tests/unit/test-los.js
 node tests/unit/test-los-panel.js
 node tests/unit/test-route-view-ux-hints.js
@@ -166,6 +172,7 @@ node tests/unit/test-issue-1770-mobile-row-clamp.js
 node tests/unit/test-issue-1789-observer-firmware-cols.js
 node tests/unit/test-issue-1825-observer-node-cross-links.js
 node tests/unit/test-issue-1833-legend-toggle-vcr-offset.js
+node tests/unit/test-live-overlay-clearance.js
 node tests/unit/test-issue-1836-crossnav-case-normalization.js
 node tests/unit/test-issue-1843-node-qr-quiet-zone.js
 node tests/unit/test-issue-1846-observers-width.js
@@ -220,6 +227,8 @@ node tests/unit/test-observer-menu-interactions.js
 node tests/unit/test-observer-naive-clock-1478.js
 node tests/unit/test-observer-detail-ownership.js
 node tests/unit/test-observer-search-filter.js
+node tests/unit/test-observer-role.js
+node tests/unit/test-table-sort-empty-last.js
 node tests/unit/test-observers-headings.js
 node tests/unit/test-observer-bucket-labels.js
 node tests/unit/test-observer-list-labels.js
